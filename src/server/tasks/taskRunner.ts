@@ -32,6 +32,7 @@ export interface TaskRecord {
   finishedAt?: string;
   estimation?: Estimation;
   result?: string;
+  outputFile?: string;
   error?: string;
   model?: string;
   backend?: string;
@@ -91,6 +92,7 @@ export class TaskRunner {
   private tasks = new Map<string, TaskRecord>();
   private approvals = new Map<string, ApprovalRequest>();
   private seq = 0;
+  private teamRuns = new Map<string, { run: RunLlm; abort: AbortController }>();
 
   constructor(private readonly deps: TaskRunnerDeps) {}
 
@@ -119,6 +121,7 @@ export class TaskRunner {
     context?: string;
     toolSteps?: number;
     mode?: CursorAgentMode;
+    teamRun?: (signal: AbortSignal) => ReturnType<RunLlm>;
     wallet?: WalletKind;
     ref?: string;
     lang?: Lang;
@@ -146,6 +149,11 @@ export class TaskRunner {
       lang: input.lang,
     };
     this.tasks.set(id, task);
+    const teamRun = input.teamRun;
+    if (teamRun) {
+      const abort = new AbortController();
+      this.teamRuns.set(id, { run: () => teamRun(abort.signal), abort });
+    }
 
     // Bước 1: cần người dùng duyệt?
     const autonomous = this.deps.isAutonomous?.() ?? this.deps.autonomous ?? false;
@@ -204,6 +212,9 @@ export class TaskRunner {
   cancel(taskId: string): TaskRecord | undefined {
     const task = this.tasks.get(taskId);
     if (!task) return undefined;
+    if (task.finishedAt) return task;
+    this.approvals.delete("apr_" + taskId);
+    this.teamRuns.get(taskId)?.abort.abort();
     task.status = "rejected";
     task.error = "Đã hủy.";
     task.errorKey = "err.task.cancelled";
@@ -241,10 +252,11 @@ export class TaskRunner {
     task.status = "running";
     task.startedAt = new Date().toISOString();
     task.model = this.deps.defaultModel ?? est.suggestedModel;
-    task.backend = "cursor-agent";
+    const team = this.teamRuns.get(task.id);
+    task.backend = team ? "local-team" : "cursor-agent";
     this.#emit(task);
 
-    const run: RunLlm = this.deps.runLlm ?? ((o) => runCursorAgent(o));
+    const run: RunLlm = team?.run ?? this.deps.runLlm ?? ((o) => runCursorAgent(o));
     const result = await run({
       prompt: task.prompt,
       workspace: this.deps.workspace,
@@ -257,6 +269,8 @@ export class TaskRunner {
       lang: task.lang,
       taskId: task.id,
     });
+    if (team?.abort.signal.aborted) return;
+    task.outputFile = result.outputFile;
     const backend = result.backend ?? "cursor-agent";
     task.backend = backend;
     if (result.model) task.model = result.model;
@@ -265,7 +279,7 @@ export class TaskRunner {
     const usage = result.usage;
     const totalTokens = usage.inputTokens + usage.outputTokens + usage.cacheReadTokens + usage.cacheWriteTokens;
     const pricing = pricingFor(task.model ?? "auto");
-    const costCents = estimateCost(pricing, usage.inputTokens, usage.outputTokens, usage.cacheReadTokens) * 100;
+    const costCents = team ? 0 : estimateCost(pricing, usage.inputTokens, usage.outputTokens, usage.cacheReadTokens) * 100;
 
     const quotaSource: QuotaSource = result.usageSource === "provider-usage" ? "provider-usage" : totalTokens > 0 ? "cli-usage" : "estimated";
     this.deps.ledger.add({
@@ -310,7 +324,7 @@ export class TaskRunner {
         task.error = `Đã chạm hạn mức Cursor: ${task.error}`;
       }
       // Tự đề xuất sửa (self-dev): agent không tự sửa mã, chỉ tạo đề xuất.
-      this.deps.onSelfPropose?.({
+      if (!team) this.deps.onSelfPropose?.({
         agentId: task.agentId,
         agentName: task.agentName,
         title: `Xử lý lỗi: ${task.title}`,
@@ -322,6 +336,7 @@ export class TaskRunner {
   }
 
   #emit(task: TaskRecord): void {
+    if (task.finishedAt) this.teamRuns.delete(task.id);
     this.deps.onUpdate?.(task);
   }
 }

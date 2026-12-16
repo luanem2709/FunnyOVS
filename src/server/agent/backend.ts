@@ -26,6 +26,7 @@ export interface RunLlmResult extends CursorAgentResult {
   backend?: string;
   usageSource?: UsageSource;
   steps?: number;
+  outputFile?: string;
 }
 
 export type RunLlm = (opts: RunLlmOptions) => Promise<RunLlmResult>;

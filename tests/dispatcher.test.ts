@@ -51,6 +51,30 @@ function setup(opts: { planner?: Planner; summarizer?: Summarizer; maxRetries?: 
 const workOf = (d: OrgDispatcher, rootId: string) => d.tree(rootId).filter((n) => n.kind === "work");
 
 describe("OrgDispatcher", () => {
+  it.each(["code", "office"] as const)("runs %s stages in order and preserves the full draft", async team => {
+    const { d, submitted, finish } = setup();
+    const root = await d.assign({ prompt: "Make a draft", toAgentId: "giamdoc", team });
+    expect(submitted.map(s => s.agentId)).toEqual(["chi"]);
+    finish(submitted[0].ref, { status: "done", result: "plan" });
+    expect(submitted[1].agentId).toBe(team === "code" ? "duc" : "ha");
+    expect(submitted[1].prompt).toContain("plan");
+    const draft = "line\n  indented\n".repeat(250);
+    finish(submitted[1].ref, { status: "done", result: draft });
+    expect(submitted[2].agentId).toBe("khoa");
+    expect(submitted[2].prompt).toContain(draft);
+    finish(submitted[2].ref, { status: "done", result: "review", outputFile: "result.md" });
+    expect(root).toMatchObject({ status: "done", outputFile: "result.md", summary: "review" });
+  });
+
+  it("stops dependent steps when the local team cannot start", async () => {
+    const { d, submitted, finish } = setup();
+    const root = await d.assign({ prompt: "draft", team: "code", toAgentId: "giamdoc" });
+    finish(submitted[0].ref, { status: "failed", error: "offline" });
+    expect(submitted).toHaveLength(1);
+    expect(root.status).toBe("failed");
+    expect(root.outputFile).toBeUndefined();
+  });
+
   it("giao cho Giám đốc → trưởng phòng từng phòng → nhân viên; mọi nút hợp lệ theo schema", async () => {
     const { d, submitted, emitted } = setup();
     const root = await d.assign({ prompt: "Chiến dịch marketing và báo cáo chi phí", toAgentId: "giamdoc" });

@@ -135,7 +135,8 @@ export const OrgNode = z.object({
   /** Đang chờ bước phụ thuộc. */
   waitingFor: z.array(z.string()).optional(),
   /** Nguồn kế hoạch của nút gốc: LLM hay bộ từ khoá. */
-  planSource: z.enum(["llm", "keywords"]).optional(),
+  planSource: z.enum(["llm", "keywords", "team"]).optional(),
+  outputFile: z.string().optional(),
   childIds: z.array(z.string()),
   createdAt: z.string(),
   updatedAt: z.string(),

@@ -44,7 +44,7 @@ async function verifiedBinary() {
   return hash.digest("hex") === sha256 ? exe : null;
 }
 
-export async function runJcode(message: string, signal: AbortSignal): Promise<string | null> {
+export async function runJcode(message: string, signal: AbortSignal, usage?: { inputTokens: number; outputTokens: number }): Promise<string | null> {
   const exe = await verifiedBinary().catch(() => null);
   if (!exe) return null;
   signal.throwIfAborted();
@@ -59,7 +59,13 @@ export async function runJcode(message: string, signal: AbortSignal): Promise<st
       env, cwd: home, signal, windowsHide: true, shell: false, timeout: 120000,
       maxBuffer: 256 * 1024, encoding: "utf8",
     });
-    return jcodeResult(stdout);
+    const text = jcodeResult(stdout);
+    if (usage) {
+      const tokens = JSON.parse(stdout).usage;
+      usage.inputTokens = Math.max(0, Number(tokens?.input_tokens) || 0);
+      usage.outputTokens = Math.max(0, Number(tokens?.output_tokens) || 0);
+    }
+    return text;
   } finally {
     await rm(home, { recursive: true, force: true, maxRetries: 3 });
   }

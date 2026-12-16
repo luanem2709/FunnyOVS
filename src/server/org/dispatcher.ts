@@ -12,6 +12,7 @@
  *  - Độ sâu cố định 3 tầng, chỉ đi xuống: không có vòng lặp giao việc.
  *  - Mỗi cấp nghiệm thu có CẤU TRÚC (client định dạng theo ngôn ngữ); khi cả cây xong, Giám đốc viết báo cáo tổng hợp (LLM, tuỳ chọn).
  */
+import { teamPlan, type TeamKind, type TeamStep } from "./localTeam.js";
 import type { AgentRegistry, AgentState } from "../agents/agentRegistry.js";
 import type { TaskRecord } from "../tasks/taskRunner.js";
 import { OrgNode as OrgNodeSchema, type I18nMessage, type OrgNode, type OrgReview, type OrgStatus } from "../../shared/officeEntity.js";
@@ -29,6 +30,7 @@ export interface DispatcherDeps {
     agentName: string;
     department: string;
     ref: string;
+    team?: TeamStep;
     lang: Lang;
   }): Promise<TaskRecord>;
   /** Số việc đang mở của một agent (ngoài cây giao việc này cũng tính). */
@@ -59,6 +61,7 @@ interface Meta {
   attempts: number;
   /** Với nút gốc: yêu cầu gốc của người dùng (dùng cho báo cáo). */
   original?: string;
+  team?: TeamStep;
 }
 
 interface Waiting {
@@ -66,7 +69,8 @@ interface Waiting {
   head: AgentState;
   step: PlanStep;
   deps: string[]; // id các nút trưởng phòng mà bước này chờ
-  planSource: "llm" | "keywords";
+  planSource: "llm" | "keywords" | "team";
+  team?: TeamStep;
   director: AgentState;
   lang: Lang;
 }
@@ -144,7 +148,7 @@ export class OrgDispatcher {
    *  - Nhân viên: tự làm.
    * Trả về nút gốc sau khi kế hoạch đã được dựng; các việc thật chạy ngầm (không chờ xong).
    */
-  async assign(input: { title?: string; prompt: string; toAgentId: string; lang?: string }): Promise<OrgNode> {
+  async assign(input: { team?: TeamKind; title?: string; prompt: string; toAgentId: string; lang?: string }): Promise<OrgNode> {
     const agent = this.deps.registry.get(input.toAgentId);
     if (!agent) throw new Error(`Không có nhân viên "${input.toAgentId}".`);
     const lang = normalizeLang(input.lang);
@@ -169,10 +173,13 @@ export class OrgDispatcher {
 
     const departments = this.allowedDepartments();
     let plan;
-    try {
-      plan = await (this.deps.planner ?? (async () => keywordPlan(input.prompt)))({ prompt: input.prompt, lang, departments });
-    } catch {
-      plan = keywordPlan(input.prompt);
+    if (input.team) plan = teamPlan(input.team, lang);
+    else {
+      try {
+        plan = await (this.deps.planner ?? (async () => keywordPlan(input.prompt)))({ prompt: input.prompt, lang, departments });
+      } catch {
+        plan = keywordPlan(input.prompt);
+      }
     }
     plan.steps = plan.steps.filter((s) => headOf(agents, s.department));
     this.update(root, { planSource: plan.source });
@@ -194,6 +201,9 @@ export class OrgDispatcher {
       headNodes.push(headNode);
       const deps = step.dependsOn.filter((d) => d >= 0 && d < i).map((d) => headNodes[d].id);
       const w: Waiting = { headNode, head, step, deps, planSource: plan.source, director: agent, lang };
+      if (input.team) {
+        w.team = { kind: input.team, request: input.prompt, role: i === 0 ? "plan" : i === 1 ? "produce" : "review", previous: "" };
+      }
       if (deps.length) {
         this.update(headNode, { waitingFor: deps });
         this.waiting.set(headNode.id, w);
@@ -215,11 +225,12 @@ export class OrgDispatcher {
     const { headNode, head, step, lang } = w;
     this.update(headNode, { status: "running", waitingFor: undefined });
     const matched = step.matched?.length ? msg(lang, "prompt.matched", { kw: step.matched.join(", ") }) : "";
-    const prompt =
+    if (w.team) w.team.previous = previousResults;
+    const prompt = w.team ? w.team.request + "\n" + previousResults :
       `${step.task}\n\n` +
       msg(lang, "prompt.delegated", { director: w.director.name, tier: msg(lang, "tier.1"), dept: msg(lang, `dept.${step.department}`), matched }) +
       (previousResults ? `\n\n${msg(lang, "prompt.prevResults")}\n${previousResults}` : "");
-    this.meta.set(headNode.id, { prompt, lang, attempts: 0 });
+    this.meta.set(headNode.id, { prompt, lang, attempts: 0, team: w.team });
     this.delegateToStaff(headNode, head, headNode.title, prompt, lang, this.deps.registry.list());
     this.rollup(headNode.id);
   }
@@ -235,7 +246,7 @@ export class OrgDispatcher {
         this.rollup(w.headNode.parentId!);
         continue;
       }
-      const prev = deps.map((d) => `• ${d.assigneeName}: ${clip(d.result ?? "", 800)}`).join("\n");
+      const prev = w.team ? (deps[0]?.result ?? "") : deps.map((d) => `• ${d.assigneeName}: ${clip(d.result ?? "", 800)}`).join("\n");
       this.startStep(w, prev);
     }
   }
@@ -254,9 +265,10 @@ export class OrgDispatcher {
 
   private startWork(parent: OrgNode | undefined, who: AgentState, title: string, prompt: string, lang: Lang, retryOf?: OrgNode): OrgNode {
     const node = this.create({ parentId: parent?.id, level: who.tier, kind: "work", assigneeId: who.id, assigneeName: who.name, department: who.department, title, retryOf: retryOf?.id });
-    this.meta.set(node.id, { prompt, lang, attempts: (retryOf ? (this.meta.get(retryOf.id)?.attempts ?? 0) + 1 : 0) });
+    const team = parent ? this.meta.get(parent.id)?.team : undefined;
+    this.meta.set(node.id, { prompt, lang, team, attempts: (retryOf ? (this.meta.get(retryOf.id)?.attempts ?? 0) + 1 : 0) });
     this.deps
-      .submit({ title, prompt, agentId: who.id, agentName: who.name, department: who.department, ref: node.id, lang })
+      .submit({ title, prompt, team, agentId: who.id, agentName: who.name, department: who.department, ref: node.id, lang })
       .then((t) => this.onTaskUpdate(t))
       .catch((err: unknown) => {
         const text = err instanceof Error ? err.message : String(err);
@@ -276,8 +288,10 @@ export class OrgDispatcher {
     const status: OrgStatus =
       t.status === "done" ? "done" : t.status === "failed" ? "failed" : t.status === "rejected" ? "rejected" : t.status === "awaiting-approval" ? "awaiting-approval" : t.status === "running" ? "running" : "pending";
     const error: I18nMessage | undefined = t.error ? { key: t.errorKey, vars: t.errorVars, text: t.error } : undefined;
-    this.update(node, { status, taskId: t.id, result: t.status === "done" && t.result ? clip(t.result, 3000) : node.result, error });
-    if (status === "failed" && this.maybeRetry(node, t)) return;
+    const team = this.meta.get(node.id)?.team;
+    const result = t.status === "done" && t.result ? (team ? t.result : clip(t.result, 3000)) : node.result;
+    this.update(node, { status, taskId: t.id, result, outputFile: t.outputFile, error });
+    if (!team && status === "failed" && this.maybeRetry(node, t)) return;
     if (node.parentId) this.rollup(node.parentId);
     this.kick();
   }
@@ -330,8 +344,11 @@ export class OrgDispatcher {
         .join("\n\n");
       // Nút cha lỗi mang theo nguyên nhân từ nút con lỗi đầu tiên để các cấp trên thấy được lỗi gốc.
       const cause = status === "failed" ? kids.find((k) => k.status === "failed")?.error : undefined;
-      this.update(node, { status, review, result: result ? clip(result, 3000) : undefined, error: cause });
-      if (!node.parentId && !wasTerminal) this.maybeSummarize(node, review);
+      const outputFile = kids.find(k => k.outputFile)?.outputFile;
+      const full = !!this.meta.get(node.id)?.team;
+      this.update(node, { status, review, outputFile, result: result ? (full ? result : clip(result, 3000)) : undefined, error: cause });
+      if (node.planSource === "team" && outputFile) this.update(node, { summary: kids[kids.length - 1].result });
+      if (!node.parentId && !wasTerminal && node.planSource !== "team") this.maybeSummarize(node, review);
     } else if (kids.some((k) => k.status === "awaiting-approval") && kids.every((k) => k.status === "awaiting-approval" || TERMINAL.has(k.status))) {
       this.update(node, { status: "awaiting-approval" });
     } else {

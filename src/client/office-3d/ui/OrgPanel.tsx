@@ -9,7 +9,8 @@ import { useMemo, useState } from "react";
 import type { OfficeEntity, OrgNode, OrgReview, OrgStatus } from "../../../shared/officeEntity.js";
 import { agentRole, deptName, messageText, useT } from "../i18n/index.js";
 import { badgeFor } from "../../assets/workboard.js";
-import { assignWork, errorText } from "../lib/api.js";
+import { desktop } from "../lib/desktop.js";
+import { ApiError, assignWork, errorText, runDesktop } from "../lib/api.js";
 import { Note, onCtrlEnter } from "./a11y.js";
 import { flowReport, flowReportFileName } from "./flowReport.js";
 import { useOfficeStore } from "../store/officeStore.js";
@@ -140,10 +141,32 @@ export function OrgPanel() {
   const t = useT();
   const entities = useOfficeStore((s) => s.entities);
   const org = useOfficeStore((s) => s.org);
+  const local = !!desktop() && new URLSearchParams(location.search).get("localApp") === "1";
+  const [mode, setMode] = useState<"code" | "office" | "standard">(local ? "office" : "standard");
+  const team = mode === "standard" ? undefined : mode;
+  const [file, setFile] = useState<{name: string; text: string}>();
+  const [reading, setReading] = useState(false);
+  const active = Object.values(org).some(n => n.planSource === "team" && ["pending","running","awaiting-approval"].includes(n.status));
   const [to, setTo] = useState("giamdoc");
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
+
+  const source = file && team ? "\n\n<document>\n" + file.text + "\n</document>" : "";
+  const request = prompt.trim() + source;
+  const blocked = busy || reading || !prompt.trim() || (!!team && (active || request.length > 4000));
+  async function attach(input: File) {
+    setReading(true);
+    setFile(undefined);
+    setNote(null);
+    try {
+      if (input.size > 16000 || !/\.(txt|md|csv|json|ts|tsx|jsx|js|py|css|html|go|rs|java|cs|cpp)$/i.test(input.name)) throw new Error();
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(await input.arrayBuffer());
+      if (text.includes("\0") || !text.trim() || text.length > 3800) throw new Error();
+      setFile({ name: input.name, text });
+    } catch { setNote({ text: t("team.fileError"), bad: true }); }
+    finally { setReading(false); }
+  }
 
   const agents = useMemo<TreeAgent[]>(() => {
     return Object.values(entities)
@@ -183,17 +206,17 @@ export function OrgPanel() {
   };
 
   const submit = async (): Promise<void> => {
-    const text = prompt.trim();
-    if (!text) return;
+    if (blocked) return;
     setBusy(true);
     setNote(null);
     try {
-      const r = await assignWork(text, to);
+      const r = await assignWork(request, team ? "giamdoc" : to, team);
       const work = r.tree.filter((n) => n.kind === "work");
-      setNote({ text: t("org.assigned", { n: work.length, who: work.map((n) => n.assigneeName).join(", ") }) });
+      if (team) setFile(undefined);
+      setNote({ text: team ? t("team.assigned") : t("org.assigned", { n: work.length, who: work.map((n) => n.assigneeName).join(", ") }) });
       setPrompt("");
     } catch (e) {
-      setNote({ text: errorText(t, e), bad: true });
+      setNote({ text: e instanceof ApiError && e.status === 409 ? t("team.wait") : errorText(t, e), bad: true });
     } finally {
       setBusy(false);
     }
@@ -205,6 +228,20 @@ export function OrgPanel() {
   return (
     <section className="orgpanel" aria-label={t("tab.org")}>
       <h3>{t("org.assign")}</h3>
+      {local && <div className="team-modes segmented">
+        {(["office","code","standard"] as const).map(k =>
+          <button key={k} disabled={busy || reading} aria-pressed={k === mode} className={k === mode ? "on" : ""}
+            onClick={() => { setMode(k); setNote(null); }}>{t("team." + k)}</button>)}
+      </div>}
+      {team ? <div className="team-info">
+        <strong>{team === "code" ? "Qwen → JCode → Qwen" : t("team.officeFlow")}</strong>
+        <div>{t("team.hint")}</div>
+        <label>{t("team.attach")}
+          <input type="file" disabled={busy || reading} accept=".txt,.md,.csv,.json,.js,.jsx,.ts,.tsx,.py,.css,.html,.go,.rs,.java,.cs,.cpp"
+            onChange={e => { const item = e.target.files?.[0]; if (item) void attach(item); e.target.value = ""; }} />
+        </label>
+        {file && <button disabled={busy} onClick={() => setFile(undefined)}>{file.name} ×</button>}
+      </div> : <>
       <label className="muted small" htmlFor="org-to">
         {t("org.assignTo")}
       </label>
@@ -214,26 +251,28 @@ export function OrgPanel() {
             {t("org.recipientOption", { tier: t(`tier.${a.tier}`), name: a.e.name })}
           </option>
         ))}
-      </select>
+      </select></>}
       <textarea
         className="assign"
         rows={3}
         value={prompt}
         onChange={(e) => setPrompt(e.target.value)}
-        placeholder={t("org.placeholder")}
+        disabled={busy}
+        placeholder={t(team ? "team.example." + team : "org.placeholder")}
         aria-label={t("org.requestLabel")}
         aria-keyshortcuts="Control+Enter"
         title={t("common.ctrlEnter")}
         onKeyDown={onCtrlEnter(() => {
-          if (!busy && prompt.trim()) void submit();
+          if (!blocked) void submit();
         })}
       />
-      <button className="primary" disabled={busy || !prompt.trim()} onClick={() => void submit()}>
-        {busy ? t("org.assigning") : t("org.assign")}
+      {team && <div className="muted small">{active ? t("team.wait") : request.length + "/4000"}</div>}
+      <button className="primary" disabled={blocked} onClick={() => void submit()}>
+        {busy ? t("org.assigning") : t(team ? "team.start" : "org.assign")}
       </button>
       <Note note={note} />
 
-      <SchedulePanel />
+      {!team && <SchedulePanel />}
 
       <h3>{t("org.flow")}</h3>
       {roots.length === 0 ? (
@@ -245,16 +284,30 @@ export function OrgPanel() {
             return (
               <li key={r.id} className="flowroot">
                 <div className="flowtitle">{r.title}</div>
-                <ul>
+                {r.planSource === "team" && <div className="team-progress">
+                  {r.childIds.map(id => org[id]).filter(Boolean).map(n => (
+                    <details key={n.id} className={"team-stage " + n.status}>
+                      <summary><OrgChip s={n.status} /> {n.title}
+                        <small>{n.childIds.map(c => org[c]?.assigneeName).filter(Boolean).join(", ") || n.assigneeName}</small>
+                      </summary>
+                      <pre>{n.result ?? n.error?.text}</pre>
+                    </details>
+                  ))}
+                  {r.error && <div role="alert" className="lv-error">{messageText(t, r.error)}</div>}
+                  {r.outputFile && <div className="team-file">{r.outputFile}
+                    <button onClick={() => void runDesktop("workspace").catch(e => setNote({text: errorText(t, e), bad: true}))}>{t("pc.workspace")}</button>
+                  </div>}
+                </div>}
+                {r.planSource !== "team" && <ul>
                   <NodeTree node={r} nodes={org} />
-                </ul>
-                {r.summary && finished && (
+                </ul>}
+                {r.summary && finished && r.planSource !== "team" && (
                   <div className="flowsummary">
                     <b>{t("org.summary")}</b>
                     <p>{r.summary}</p>
                   </div>
                 )}
-                {r.review ? <Review review={r.review} /> : r.result && finished ? <pre className="flowreview">{r.result}</pre> : null}
+                {r.planSource !== "team" && (r.review ? <Review review={r.review} /> : r.result && finished ? <pre className="flowreview">{r.result}</pre> : null)}
                 {finished && (
                   <button
                     className="small"

@@ -34,6 +34,7 @@ import { OfficeDb } from "./crm/store.js";
 import { MailService } from "./agent/mail.js";
 import { ActionGate } from "./agent/gate.js";
 import { buildTools } from "./agent/tools.js";
+import { runTeamStep } from "./org/localTeam.js";
 import { createRunLlm } from "./agent/backend.js";
 import { makePlanner, makeSummarizer, type ChatFn } from "./org/planner.js";
 import { registerBusinessRoutes, apiError } from "./routes/business.js";
@@ -766,6 +767,7 @@ orgDispatcher = new OrgDispatcher({
       department: input.department,
       ref: input.ref,
       lang: input.lang,
+      teamRun: input.team ? (signal) => runTeamStep({ hub, files: fsGuard }, input.team!, input.lang, signal) : undefined,
     }),
   openTasksOf: (agentId) =>
     tasks.list().filter((t) => t.agentId === agentId && (t.status === "pending" || t.status === "running" || t.status === "awaiting-approval")).length,
@@ -871,13 +873,22 @@ app.get("/api/org", (_req, res) => {
 
 app.post("/api/org/assign", async (req, res) => {
   if (emergencyStop) return apiError(res, 423, "emergency");
-  const body = (req.body ?? {}) as { prompt?: string; title?: string; toAgentId?: string; lang?: string };
+  const body = (req.body ?? {}) as { prompt?: string; title?: string; toAgentId?: string; lang?: string; team?: unknown };
   const prompt = String(body.prompt ?? "").trim().slice(0, 8000);
   if (!prompt) return apiError(res, 400, "noPrompt");
   const toAgentId = body.toAgentId ?? orgDispatcher!.director()?.id ?? "giamdoc";
   if (!registry.get(toAgentId)) return apiError(res, 404, "unknownAgent", { id: toAgentId.slice(0, 40) });
   try {
-    const root = await orgDispatcher!.assign({ title: body.title, prompt, toAgentId, lang: normalizeLang(body.lang) });
+    const team = body.team;
+    if (team !== undefined) {
+      if (!localOnly || !auth.isLoopback(req) || req.get("origin") !== "http://" + req.get("host") || !req.is("application/json"))
+        return apiError(res, 403, "badRequest");
+      if ((team !== "code" && team !== "office") || toAgentId !== orgDispatcher!.director()?.id ||
+          prompt.length > 4000 || prompt.includes("\0")) return apiError(res, 400, "badRequest");
+      if (orgDispatcher!.list().some(n => n.planSource === "team" && ["running", "pending", "awaiting-approval"].includes(n.status)))
+        return apiError(res, 409, "badRequest");
+    }
+    const root = await orgDispatcher!.assign({ team, title: body.title, prompt, toAgentId, lang: normalizeLang(body.lang) });
     res.json({ root, tree: orgDispatcher!.tree(root.id) });
   } catch (err) {
     apiError(res, 500, "badRequest", undefined, err instanceof Error ? err.message : undefined);

@@ -116,8 +116,8 @@ export interface AssignResult {
 }
 
 /** Giao việc theo tầng: Giám đốc → Trưởng phòng → Nhân viên (hoặc giao thẳng cho một người). Kèm ngôn ngữ để kết quả/lỗi đúng tiếng. */
-export const assignWork = (prompt: string, toAgentId: string): Promise<AssignResult> =>
-  call<AssignResult>("/api/org/assign", { method: "POST", ...json({ prompt, toAgentId, lang: lang() }) });
+export const assignWork = (prompt: string, toAgentId: string, team?: "code" | "office"): Promise<AssignResult> =>
+  call<AssignResult>("/api/org/assign", { method: "POST", ...json({ prompt, toAgentId, team, title: team ? prompt.split("\n\n<document>")[0].slice(0, 70) : undefined, lang: lang() }) });
 
 export const getConfig = (): Promise<{ cursorQuotaEnabled?: boolean; automationLevel?: string }> => call("/api/config");
 
