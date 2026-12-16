@@ -146,6 +146,8 @@ export const runDesktop = (action: import("../../../shared/desktop.js").DesktopA
   call("/api/ai/desktop", { method: "POST", ...json({ action, name, content, confirmed: true }) });
 
 export type LocalTurn = { role: "user" | "assistant"; content: string };
+export const askJcode = (message: string, signal: AbortSignal): Promise<{text: string}> =>
+  call("/api/ai/jcode", { method: "POST", ...json({ message }), signal });
 export const localChat = (messages: LocalTurn[]): Promise<{ text: string }> =>
   call("/api/ai/local-chat", { method: "POST", ...json({ messages }) });
 export const getAiStatus = (refresh = false): Promise<AiStatusResponse> => call(`/api/ai/status${refresh ? "?refresh=1" : ""}`);

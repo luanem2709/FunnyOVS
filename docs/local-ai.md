@@ -12,6 +12,14 @@ Chế độ này dùng mô hình đã huấn luyện sẵn. Máy chủ FunnyOVS 
 6. Mở **FunnyOVS Local** trên Desktop hoặc `FunnyOVS-Local\App\FunnyOVS.exe`. Ứng dụng khởi động Qwen và máy chủ nội bộ, mở thành phố 3D trong cửa sổ Electron. Chọn tòa nhà có biển hoặc tên phòng trên thanh dưới để vào làm việc. Bấm **Thành phố** để quay lại. Dùng thanh bên trái để mở AI, tổ chức, CRM, nhật ký và tổng quan. Thu gọn bảng AI giữ lại hội thoại cho tới khi đổi thẻ hoặc tải lại ứng dụng.
 7. Nút X thu ứng dụng xuống khay. Nhấp phải biểu tượng FunnyOVS và chọn **Thoát hẳn** để dừng cả ứng dụng và các dịch vụ sau khi hoàn thành công việc. Khi nâng cấp, thoát hẳn rồi dựng và chạy lại script cài đặt.
 
+## JCode trên Windows x64
+
+Chạy `.\scripts\install-jcode.ps1` một lần để tải [JCode v1.9.0](https://github.com/1jehuang/jcode/releases/tag/v1.9.0) vào `FunnyOVS-Local\jcode`. Trình cài và máy chủ kiểm tra SHA-256 trước khi dùng. Bản phát hành được chọn cố định, không tự cập nhật.
+
+Trong **AI → JCode**, nhập yêu cầu và dán mã hoặc chọn một tệp nguồn UTF-8 tối đa 2800 ký tự. Có thể chọn viết hàm, đề xuất sửa lỗi hoặc soạn kiểm thử. JCode chạy từng yêu cầu độc lập với Qwen3-4B qua llama.cpp. Chỉ yêu cầu hiện tại cùng nội dung tệp đính kèm được gửi đi. Thời gian tối đa mỗi lượt là 120 giây.
+
+Mỗi lần chạy dùng thư mục tạm riêng, tắt công cụ, cập nhật và đo từ xa. Lời nhắc được truyền dưới dạng đối số tiến trình cục bộ, nên không nhập khóa hoặc thông tin nhạy cảm. JCode không tự chạy kiểm thử, sửa tệp gốc hoặc đọc cả kho. Sao chép kết quả hoặc duyệt và lưu thành bản nháp Markdown hay TXT trong thư mục làm việc.
+
 ## Phạm vi
 
 - Script bật `OFFICE_LOCAL_ONLY=1` cho phiên chạy này. Khởi động ứng dụng thông thường vẫn dùng cấu hình nhà cung cấp ban đầu.

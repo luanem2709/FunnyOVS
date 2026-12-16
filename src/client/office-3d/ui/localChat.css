@@ -1,6 +1,17 @@
 @media (min-width: 1000px) {
   .dock.left:not(.closed):has(.local-chat) { width: clamp(350px, 30vw, 420px); }
 }
+.lc-modes { height: 100%; min-height: 386px; display: flex; flex-direction: column; gap: 10px; }
+.lc-modes > .segmented { flex: none; }
+.lc-modes > .segmented button { flex: 1; }
+.lc-modes > div:not(.segmented) { flex: 1; min-height: 0; }
+.jc .lc-head { background: linear-gradient(120deg,#143d47,#202b49); border-color: #35796e; }
+.jc .lc-intro { padding-top: 6px; }
+.jc .lc-tools small { flex: 1.5; align-self: center; color: #a6e6d8; }
+.jc .lc-turn.assistant { font: 13px/1.55 Consolas, monospace; user-select: text; }
+.jc .lc-save { display: inline-block; margin-right: 5px; font: 12px system-ui; }
+.jc .lc-turn.assistant > div { color: #c2f3e3; }
+.jc-source { display: block; border-top: 1px solid #ffffff30; margin-top: 8px; padding-top: 6px; color: #d5dbff; }
 .local-chat [hidden] { display: none; }
 .lc-tools { display: flex; gap: 8px; }
 .lc-tools > * { flex: 1; min-width: 0; }

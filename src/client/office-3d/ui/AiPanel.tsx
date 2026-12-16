@@ -196,6 +196,7 @@ export function AiPanel() {
     await poll.reload();
     await refreshHealth();
   };
+  const [coding, setCoding] = useState(false);
   const [scanning, setScanning] = useState(false);
 
   const rescan = async (): Promise<void> => {
@@ -212,7 +213,15 @@ export function AiPanel() {
 
   const providers = data?.providers ?? [];
   if (providers[0]?.id === "llamacpp") {
-    return <LocalChat ready={!error && providers[0].state === "ready"} scanning={scanning} rescan={rescan} />;
+    const props = { ready: !error && providers[0].state === "ready", scanning, rescan };
+    return <div className="lc-modes">
+      <div className="segmented">
+        <button aria-pressed={!coding} className={!coding ? "on" : ""} onClick={() => setCoding(false)}>{t("jc.chat")}</button>
+        <button aria-pressed={coding} className={coding ? "on" : ""} onClick={() => setCoding(true)}>&lt;/&gt; JCode</button>
+      </div>
+      <div hidden={coding}><LocalChat {...props} /></div>
+      <div hidden={!coding}><LocalChat {...props} coding /></div>
+    </div>;
   }
   const ready = providers.filter((p) => p.state === "ready").length;
 

@@ -5,6 +5,7 @@
  * - Lỗi trả về dạng { error, code, vars } — client dịch theo `code`.
  * - Không bao giờ trả khoá/mật khẩu; chỉ trả bản che hoặc cờ "đã đặt".
  */
+import { runJcode } from "../ai/jcode.js";
 import { desktopApps, validNoteName } from "../../shared/desktop.js";
 import { openDesktopApp } from "../desktop.js";
 import type { GuardedFs } from "../security/guardedFs.js";
@@ -96,6 +97,36 @@ export function registerBusinessRoutes(app: Express, d: BusinessDeps): void {
     }
     d.audit.append("action.approved", "user", { tool: "desktop." + action });
     res.json({ ok: true });
+  });
+  let jcodeBusy = false;
+  app.post("/api/ai/jcode", async (req, res) => {
+    if (!loopbackOnly(req, res)) return;
+    if (!d.hub.localOnly || !req.is("application/json") || req.get("origin") !== "http://" + req.get("host"))
+      return apiError(res, 403, "badRequest");
+    if (d.emergency()) return apiError(res, 423, "emergency");
+    const message = req.body?.message;
+    if (typeof message !== "string" || !message.trim() || message.length > 5000 || message.includes("\0"))
+      return apiError(res, 400, "badRequest");
+    if (jcodeBusy) return res.status(409).json({ error: "JCode busy" });
+    jcodeBusy = true;
+    const ctrl = new AbortController();
+    const cancel = () => ctrl.abort();
+    res.once("close", cancel);
+    const timer = setInterval(() => { if (d.emergency()) cancel(); }, 250);
+    try {
+      if (!(await d.hub.status(true)).some(p => p.id === "llamacpp" && p.state === "ready"))
+        return res.status(503).json({ error: "Local AI unavailable" });
+      const text = await runJcode(message, ctrl.signal);
+      if (text === null) return res.status(424).json({ error: "Install JCode v1.9.0" });
+      if (!ctrl.signal.aborted) return res.json({ text });
+      if (!res.destroyed) apiError(res, 423, "emergency");
+    } catch {
+      if (!res.destroyed) res.status(ctrl.signal.aborted ? 423 : 502).json({ error: "JCode stopped" });
+    } finally {
+      clearInterval(timer);
+      res.off("close", cancel);
+      jcodeBusy = false;
+    }
   });
   app.post("/api/ai/local-chat", async (req, res) => {
     if (d.emergency()) return apiError(res, 423, "emergency");
