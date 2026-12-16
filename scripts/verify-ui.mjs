@@ -385,6 +385,28 @@ async function measure(quality) {
   await p.goto(`${base}/office-3d/`, { waitUntil: "networkidle" });
   await p.waitForTimeout(4500);
   const stats = await p.evaluate(() => window.__officeStats?.());
+  if (quality === "low" && stats) {
+    // Đổi ngôn ngữ dựng lại phòng và biển tên. GPU không được giữ thêm cả cảnh cũ.
+    for (const lang of ["vi", "en", "vi", "en"]) {
+      await p.locator(".controls button.icon").first().click();
+      await p.waitForFunction((next) => document.documentElement.lang === next, lang);
+      await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))));
+    }
+    const end = await p.evaluate(() => window.__officeStats?.());
+    ok("Tài nguyên ổn định sau 4 lần đổi ngôn ngữ",
+      stats.textures > 0 && end?.textures <= stats.textures + 8 && end?.geometries <= stats.geometries + 12,
+      JSON.stringify({ stats, end }));
+    await p.setViewportSize({ width: 375, height: 700 });
+    if (await p.locator(".dockcard").count()) await p.locator(".dock-toggle").click();
+    await p.locator(".healthpill").click();
+    ok("Nút AI mở bảng đã thu gọn trên điện thoại", await p.locator('#tab-ai[aria-selected="true"]').isVisible());
+    ok("Thanh trên vừa màn hình và nút phòng không bị che", await p.evaluate(() => {
+      const bar = document.querySelector(".topbar");
+      const rooms = document.querySelector(".roomnav");
+      const legacy = document.querySelector(".legacy-link");
+      return bar.scrollWidth <= innerWidth && rooms.getBoundingClientRect().top >= legacy.getBoundingClientRect().bottom;
+    }));
+  }
   await ctx.close();
   return stats;
 }

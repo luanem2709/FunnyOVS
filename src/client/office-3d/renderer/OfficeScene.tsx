@@ -40,7 +40,7 @@ import { useSettings } from "../store/settings.js";
 import { useOfficeStore, type DepartmentLite } from "../store/officeStore.js";
 
 /** Hiệu ứng rỗng: dùng khi giảm chuyển động (không pháo giấy, xung hay tờ giấy bay). */
-const NO_EFFECTS: Effects = { burst: () => undefined, memo: () => undefined, pulse: () => undefined, update: () => undefined };
+const NO_EFFECTS: Effects = { burst: () => undefined, memo: () => undefined, pulse: () => undefined, update: () => undefined, dispose: () => undefined };
 
 // ---------------------------------------------------------------------------
 // Chuyển trạng thái chung → trạng thái rig nhân vật
@@ -101,6 +101,7 @@ function useAssets(): Assets | null {
     let alive = true;
     (async () => {
       const manifest = await loadManifest();
+      if (!alive) return;
       let character: ManifestAsset | null = null;
       if (manifest && manifest.assets.length) {
         character = findCharacter(manifest);
@@ -132,6 +133,25 @@ interface World {
   workBoard: LiveScreen | null;
   /** Biển tên phòng (sprite) — thu nhỏ khi camera ở gần. */
   signs: THREE.Sprite[];
+}
+
+// Thu thập trước khi các phòng tự tách khỏi cây cảnh. Không giải phóng
+// geometry dùng chung của Sprite hoặc texture ảnh nguồn trong cache GLB.
+function releaseWorld(root: THREE.Group) {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  const maps = new Set<THREE.CanvasTexture>();
+  root.traverse((node) => {
+    if (node instanceof THREE.Mesh || node instanceof THREE.Line || node instanceof THREE.Points) {
+      geometries.add(node.geometry);
+    }
+    if (!(node instanceof THREE.Mesh || node instanceof THREE.Sprite || node instanceof THREE.Line || node instanceof THREE.Points)) return;
+    for (const mat of Array.isArray(node.material) ? node.material : [node.material]) {
+      materials.add(mat);
+      if (mat.map instanceof THREE.CanvasTexture) maps.add(mat.map);
+    }
+  });
+  for (const resource of [...geometries, ...materials, ...maps]) resource.dispose();
 }
 
 function useWorld(assets: Assets | null, departments: DepartmentLite[]): World | null {
@@ -179,15 +199,13 @@ function useWorld(assets: Assets | null, departments: DepartmentLite[]): World |
 
     return () => {
       dayNight.dispose();
+      effects.dispose();
+      lights.sun.shadow.dispose();
+      releaseWorld(root);
+      resetDecor();
       for (const f of facilities.values()) f.dispose();
       workBoard?.dispose();
       scene.remove(root, lights.ambient, lights.hemisphere, lights.sun, lights.sun.target, lights.fill);
-      root.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (m.isMesh) {
-          m.geometry?.dispose();
-        }
-      });
       setWorld(null);
     };
   }, [assets, departments, scene, lang]);
@@ -200,6 +218,7 @@ function useWorld(assets: Assets | null, departments: DepartmentLite[]): World |
 // ---------------------------------------------------------------------------
 
 interface AgentRec {
+  desk: THREE.Group;
   entity: OfficeEntity;
   prev: OfficeEntity["status"];
   visual: AgentVisual;
@@ -213,6 +232,27 @@ interface MachineRec {
   pick: THREE.Mesh;
   bubble: Bubble;
   holder: THREE.Group;
+}
+
+function disposeAgent(rec: AgentRec) {
+  rec.visual.root.removeFromParent();
+  rec.desk.removeFromParent();
+  rec.screen.mesh.removeFromParent();
+  rec.badge.sprite.removeFromParent();
+  rec.visual.chibi?.dispose();
+  rec.visual.tag?.material.map?.dispose();
+  rec.visual.tag?.material.dispose();
+  rec.screen.dispose();
+  rec.badge.dispose();
+  rec.behavior.dispose();
+  rec.bubble.dispose();
+}
+
+function disposeMachine(rec: MachineRec) {
+  rec.holder.removeFromParent();
+  rec.bubble.dispose();
+  rec.pick.geometry.dispose();
+  (rec.pick.material as THREE.Material).dispose();
 }
 
 function EntitiesLayer({ world, assets }: { world: World; assets: Assets }) {
@@ -262,7 +302,7 @@ function EntitiesLayer({ world, assets }: { world: World; assets: Assets }) {
       if (visual.chibi) visual.chibi.sit = true;
       world.root.add(visual.root);
 
-      buildAgentDesk(world.root, pos, assets.manifest);
+      const desk = buildAgentDesk(world.root, pos, assets.manifest);
       const screen = new AgentScreen(pos.x + 0.52, pos.z + 0.72);
       screen.tt = tr;
       world.root.add(screen.mesh);
@@ -304,7 +344,7 @@ function EntitiesLayer({ world, assets }: { world: World; assets: Assets }) {
         { nav: nav.current ?? undefined, spots: fullSpots },
       );
       applyAgentStatus(visual, toRigStatus(e.status), parseInt(statusHex(e.status).slice(1), 16), {});
-      recs.set(e.id, { entity: e, prev: e.status, visual, bubble, behavior, screen, badge });
+      recs.set(e.id, { entity: e, prev: e.status, visual, bubble, behavior, screen, badge, desk });
     };
 
     const updateAgent = (rec: AgentRec, e: OfficeEntity, logs: { entityId?: string; text: string; level: "info" | "warn" | "error" }[]): void => {
@@ -333,7 +373,14 @@ function EntitiesLayer({ world, assets }: { world: World; assets: Assets }) {
 
     // Giao việc xuống / báo cáo lên: tờ giấy bay giữa hai bàn. Chỉ bắn cho sự kiện mới (≤ 10 giây).
     const seenOrg = new Map<string, string>();
-    const timers: Array<ReturnType<typeof setTimeout>> = [];
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const later = (fn: () => void, ms: number) => {
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        fn();
+      }, ms);
+      timers.add(timer);
+    };
     const metRoots = new Set<string>();
     const spot = (agentId: string): THREE.Vector3 | null => {
       const e = useOfficeStore.getState().entities[`agent:${agentId}`];
@@ -370,7 +417,7 @@ function EntitiesLayer({ world, assets }: { world: World; assets: Assets }) {
           // Phản ứng tại bàn: người giao đưa tay chỉ, người nhận giơ tay khi tờ giấy tới.
           if (parent && !reducedRef.current) recs.get(`agent:${parent.assigneeId}`)?.behavior.react("assign");
           const taker = recs.get(`agent:${n.assigneeId}`);
-          if (taker && !reducedRef.current) timers.push(setTimeout(() => taker.behavior.react("receive"), parent ? 1300 : 0));
+          if (taker && !reducedRef.current) later(() => taker.behavior.react("receive"), parent ? 1300 : 0);
         }
         if (!fresh || !parent) continue;
         const from = spot(parent.assigneeId);
@@ -390,15 +437,13 @@ function EntitiesLayer({ world, assets }: { world: World; assets: Assets }) {
         metRoots.add(root.id);
         // Các trưởng phòng được tạo liên tiếp trong cùng một nhịp: đợi một chút để cả nhóm có mặt rồi mới chọn người đi họp
         // (nếu không, người thứ ba trở đi sẽ bị bỏ sót vì ngay lúc thấy 2 phòng đầu đã bắt đầu họp).
-        timers.push(
-          setTimeout(() => {
-            const fresh = useOfficeStore.getState().org[root.id];
-            if (!fresh) return;
-            const heads = headsOf(fresh);
-            const newest = Math.max(...heads.map((h) => Date.parse(h.createdAt)));
-            if (heads.length > 0 && Date.now() - newest < 10_000) startMeeting(fresh, heads);
-          }, 600),
-        );
+        later(() => {
+          const fresh = useOfficeStore.getState().org[root.id];
+          if (!fresh) return;
+          const heads = headsOf(fresh);
+          const newest = Math.max(...heads.map((h) => Date.parse(h.createdAt)));
+          if (heads.length > 0 && Date.now() - newest < 10_000) startMeeting(fresh, heads);
+        }, 600);
       }
     };
 
@@ -427,15 +472,12 @@ function EntitiesLayer({ world, assets }: { world: World; assets: Assets }) {
       }
       for (const [id, rec] of recs) {
         if (seen.has(id)) continue;
-        world.root.remove(rec.visual.root, rec.screen.mesh, rec.badge.sprite);
-        rec.screen.dispose();
-        rec.badge.dispose();
-        rec.behavior.dispose();
+        disposeAgent(rec);
         recs.delete(id);
       }
       updateBadges();
       if (!list.some((e) => e.kind === "machine") && machine.current) {
-        world.root.remove(machine.current.holder);
+        disposeMachine(machine.current);
         machine.current = null;
       }
     };
@@ -461,18 +503,17 @@ function EntitiesLayer({ world, assets }: { world: World; assets: Assets }) {
     };
 
     sync();
-    const unsub = useOfficeStore.subscribe(sync);
+    const unsub = useOfficeStore.subscribe((state, prev) => {
+      if (state.entities !== prev.entities || state.org !== prev.org || state.logs !== prev.logs) sync();
+    });
     return () => {
       unsub();
       for (const id of timers) clearTimeout(id);
-      for (const rec of recs.values()) {
-        world.root.remove(rec.visual.root, rec.screen.mesh, rec.badge.sprite);
-        rec.screen.dispose();
-        rec.badge.dispose();
-        rec.behavior.dispose();
-      }
+      delete (window as unknown as { __officeBoard?: unknown }).__officeBoard;
+      delete (window as unknown as { __officeMotion?: unknown }).__officeMotion;
+      for (const rec of recs.values()) disposeAgent(rec);
       recs.clear();
-      if (machine.current) world.root.remove(machine.current.holder);
+      if (machine.current) disposeMachine(machine.current);
       machine.current = null;
     };
   }, [world, assets, scene]);
@@ -674,12 +715,14 @@ function PerfWatch({ auto }: { auto: boolean }) {
   }, [auto]);
   useEffect(() => {
     // Số liệu của khung vừa dựng (gl.info tự xoá mỗi khung): window.__officeStats() — dùng trong scripts/verify-ui.mjs.
-    (window as unknown as { __officeStats?: () => unknown }).__officeStats = () => ({
+    const debug = window as unknown as { __officeStats?: () => unknown };
+    debug.__officeStats = () => ({
       calls: gl.info.render.calls,
       triangles: gl.info.render.triangles,
       geometries: gl.info.memory.geometries,
       textures: gl.info.memory.textures,
     });
+    return () => { delete debug.__officeStats; };
   }, [gl]);
   useFrame((_state, dt) => {
     if (monitor.current?.tick(dt * 1000, performance.now()) === "downgrade") usePerf.getState().markDowngraded();
@@ -726,7 +769,7 @@ export default function OfficeScene() {
         shadows={quality === "high"}
         dpr={quality === "high" ? [1, 1.75] : [1, 1]}
         camera={{ fov: 52, near: 0.1, far: 220, position: [0, 12, 18] }}
-        gl={{ antialias: true }}
+        gl={{ antialias: quality === "high" }}
         onCreated={({ gl }) => {
           gl.domElement.addEventListener("webglcontextlost", (e) => {
             e.preventDefault();

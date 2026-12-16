@@ -58,6 +58,12 @@ export class Bubble {
     parent.add(this.sprite);
   }
 
+  dispose(): void {
+    this.sprite.removeFromParent();
+    this.sprite.material.dispose();
+    this.tex.dispose();
+  }
+
   /** Đặt nội dung; `null` để ẩn bong bóng. */
   set(text: string | null, color = "#1f6feb"): void {
     if (!text) {
@@ -136,6 +142,7 @@ export interface Effects {
   memo(from: THREE.Vector3, to: THREE.Vector3, color: number, seconds?: number, onArrive?: () => void): void;
   /** Vòng sóng lan trên sàn. */
   pulse(at: THREE.Vector3, color: number, maxScale?: number, life?: number): void;
+  dispose(): void;
   update(dt: number): void;
 }
 
@@ -169,11 +176,26 @@ export function createEffects(scene: THREE.Scene): Effects {
   const ringGeo = new THREE.RingGeometry(0.85, 1, 40);
   const c = new THREE.Color();
   let cursor = 0;
+  let active = 0;
+  points.visible = false;
 
   return {
+    dispose() {
+      scene.remove(points);
+      points.material.dispose();
+      geo.dispose();
+      for (const { mesh } of [...pulses, ...memos]) {
+        scene.remove(mesh);
+        (mesh.material as THREE.Material).dispose();
+      }
+      pulses.length = memos.length = 0;
+      memoGeo.dispose();
+      ringGeo.dispose();
+    },
     burst(at, colors, count = 40, speed = 3.2, up = 4.5) {
       for (let k = 0; k < count; k++) {
         const i = cursor++ % MAX_PARTICLES;
+        if (life[i] <= 0) active++;
         const a = Math.random() * Math.PI * 2;
         const s = speed * (0.35 + Math.random() * 0.65);
         pos[i * 3] = at.x;
@@ -211,12 +233,11 @@ export function createEffects(scene: THREE.Scene): Effects {
       pulses.push({ mesh, age: 0, life: lifeSec, maxScale });
     },
     update(dt) {
-      let touched = false;
-      for (let i = 0; i < MAX_PARTICLES; i++) {
+      for (let i = 0; active && i < MAX_PARTICLES; i++) {
         if (life[i] <= 0) continue;
-        touched = true;
         life[i] -= dt;
         if (life[i] <= 0) {
+          active--;
           pos[i * 3 + 1] = -999;
           continue;
         }
@@ -230,7 +251,8 @@ export function createEffects(scene: THREE.Scene): Effects {
           vel[i * 3 + 1] = 0;
         }
       }
-      if (touched) {
+      points.visible = active > 0;
+      if (points.visible) {
         geo.attributes.position.needsUpdate = true;
       }
       for (let i = memos.length - 1; i >= 0; i--) {

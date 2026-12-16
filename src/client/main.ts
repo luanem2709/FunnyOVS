@@ -1483,7 +1483,10 @@ async function loadAssets(): Promise<void> {
   connectWs();
 
   // Vẽ màn hình: 2 giây/lần, chỉ khi có thay đổi.
-  setInterval(async () => {
+  let refreshingScreens = false;
+  const refreshScreens = async () => {
+    if (document.hidden || refreshingScreens) return;
+    refreshingScreens = true;
     try {
       const logs = await api<BrowserLogEntry[]>("/api/browser/logs");
       browserLogs = logs;
@@ -1495,6 +1498,10 @@ async function loadAssets(): Promise<void> {
       }
     } catch {
       /* server đang khởi động lại */
+    } finally {
+      refreshingScreens = false;
     }
-  }, 2000);
+  };
+  setInterval(refreshScreens, 2000);
+  document.addEventListener("visibilitychange", refreshScreens);
 })();

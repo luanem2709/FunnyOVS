@@ -48,7 +48,7 @@ h3 { margin: 14px 0 6px; font-size: 11px; color: var(--muted); text-transform: u
 .stage { position: absolute; inset: var(--header-h) 0 0 0; }
 .stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); pointer-events: none; }
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); backdrop-filter: blur(8px); }
+.card { background: var(--panel-solid); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
 
 /* ---- Thanh đầu ---- */
 .topbar { position: absolute; top: 0; left: 0; right: 0; height: var(--header-h); z-index: 10; display: flex; align-items: center; gap: 18px; padding: 0 14px; background: var(--panel-solid); border-bottom: 1px solid var(--line); }
@@ -91,7 +91,12 @@ button.danger.armed { background: #a11; animation: pulse 1.2s infinite; }
 .dockcard { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
 .tabs { display: flex; border-bottom: 1px solid var(--line); }
 .tabs button { flex: 1; border: 0; border-radius: 0; background: transparent; padding: 10px 6px; color: var(--muted); border-bottom: 2px solid transparent; }
-.tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+.tabs button.on { color: #fff; border-bottom-color: #91adff; background: #1b2a49; font-weight: 600; }
+.tabbody { scrollbar-width: thin; scrollbar-color: #465674 transparent; }
+.orgpanel > button.primary { width: 100%; margin: 0 0 12px; }
+.orgpanel > h3 { color: #b1c8ff; }
+.brand > div { min-width: 0; }
+.brand svg, .controls, .pill { flex-shrink: 0; }
 .tabbody { padding: 12px; overflow: auto; flex: 1; min-height: 0; }
 
 /* ---- Tổng quan / meter ---- */
@@ -162,10 +167,13 @@ textarea.assign { width: 100%; resize: vertical; margin: 4px 0 8px; }
 .fallback tr:hover, .fallback tr.sel { background: #161b22; }
 
 /* ---- Điều hướng dưới ---- */
-.roomnav { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); z-index: 6; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: 56%; }
-.roomnav button { border-radius: 999px; font-size: 12px; padding: 3px 11px; background: rgba(16, 20, 28, 0.9); }
-.hint { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 6; font-size: 12px; color: var(--muted); pointer-events: none; text-shadow: 0 1px 3px #000; white-space: nowrap; }
-.legacy-link { position: absolute; right: 14px; bottom: 10px; z-index: 6; color: var(--muted); font-size: 12px; }
+.roomnav { position: absolute; left: 12px; right: 140px; bottom: 6px; z-index: 6; display: flex; gap: 3px; overflow-x: auto; background: var(--panel-solid); padding: 4px; border-radius: 12px; scrollbar-width: thin; scrollbar-color: #465674 transparent; }
+.roomnav button { flex: none; border-radius: 8px; font-size: 12px; padding: 5px 10px; min-height: 32px; background: transparent; border-color: transparent; }
+.roomnav button:hover { background: #1b2a49; }
+.roomnav button:focus-visible { outline-offset: -2px; }
+.hint { position: absolute; left: 50%; bottom: 60px; transform: translateX(-50%); z-index: 4; font-size: 12px; color: var(--text); background: var(--panel); padding: 4px 10px; border-radius: 8px; pointer-events: none; white-space: nowrap; }
+.legacy-link { position: absolute; right: 12px; bottom: 7px; padding: 10px; background: var(--panel-solid); border-radius: 10px; z-index: 6; color: var(--text); font-size: 12px; }
+.fallback { bottom: 58px; }
 
 /* ---- Hộp thoại ---- */
 .modal-backdrop { position: fixed; inset: 0; z-index: 50; background: rgba(5, 8, 12, 0.66); display: grid; place-items: center; padding: 20px; }
@@ -202,9 +210,12 @@ textarea.assign { width: 100%; resize: vertical; margin: 4px 0 8px; }
   button.danger .long { display: none; }
   button.danger .short { display: inline; }
   /* Một hàng cuộn ngang: không đè lên bảng bên trái khi nó đang mở. */
-  .roomnav { left: 12px; right: 12px; transform: none; max-width: none; bottom: 12px; flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; }
-  .roomnav button { flex: none; }
-  .fallback { inset: 12px; }
+  .roomnav { left: 6px; right: 6px; bottom: 6px; }
+  .roomnav button { min-height: 38px; }
+  .legacy-link { bottom: 64px; right: 8px; z-index: 3; }
+  .dock { bottom: 64px; }
+  .dock.right { bottom: 64px; }
+  .fallback { inset: 12px 12px 104px; }
   .hint { display: none; }
 }
 /* Giảm chuyển động: quyết định cuối cùng do App đặt thuộc tính html[data-motion] (theo hệ điều hành hoặc Cài đặt → Chuyển động, xem cuối tệp).
@@ -296,6 +307,17 @@ button.pill { background: transparent; cursor: pointer; }
 .flowreview li { margin: 4px 0; white-space: normal; }
 
 @media (max-width: 560px) {
+  :root { --header-h: 86px; }
+  .topbar { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px 8px; padding: 4px 10px; }
+  .brand .company { max-width: none; }
+  .brand svg { width: 22px; height: 22px; }
+  .stats .pill-text { display: inline; max-width: 94px; overflow: hidden; text-overflow: ellipsis; }
+  .stats .pill:first-child .pill-text { display: none; }
+  .stats .pill { padding: 5px 8px; }
+  .controls { grid-column: 1 / -1; margin: 0; gap: 6px; }
+  .controls .level-select { flex: 1; min-width: 0; max-width: none; }
+  .controls > * { min-height: 36px; }
+  .approval-dock { min-width: 0; width: calc(100% - 16px); }
   .grid2 { grid-template-columns: 1fr; }
 }
 

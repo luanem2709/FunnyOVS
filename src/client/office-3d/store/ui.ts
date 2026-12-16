@@ -18,6 +18,8 @@ export function tabAfterKey(current: Tab, key: string): Tab | null {
 export type SettingsSection = "network" | "email" | "github" | "backup" | "audit";
 
 interface UiState {
+  dockOpen: boolean;
+  toggleDock: () => void;
   tab: Tab;
   settingsOpen: boolean;
   settingsSection: SettingsSection | null;
@@ -31,11 +33,13 @@ interface UiState {
 
 export const useUi = create<UiState>((set) => ({
   tab: "org",
+  dockOpen: typeof window === "undefined" || window.innerWidth > 900,
+  toggleDock: () => set((s) => ({ dockOpen: !s.dockOpen })),
   settingsOpen: false,
   settingsSection: null,
   auditTick: 0,
   bumpAudit: () => set((st) => ({ auditTick: st.auditTick + 1 })),
-  setTab: (tab) => set({ tab }),
+  setTab: (tab) => set({ tab, dockOpen: true }),
   openSettings: (section) => set({ settingsOpen: true, settingsSection: section ?? null }),
   closeSettings: () => set({ settingsOpen: false, settingsSection: null }),
 }));

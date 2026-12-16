@@ -19,9 +19,14 @@ function HealthPill() {
   const data = useHealth((h) => h.health);
   const refresh = useHealth((h) => h.refresh);
   useEffect(() => {
-    void refresh();
-    const timer = setInterval(() => void refresh(), HEALTH_POLL_MS);
-    return () => clearInterval(timer);
+    const refreshVisible = () => { if (!document.hidden) void refresh(); };
+    refreshVisible();
+    const timer = setInterval(refreshVisible, HEALTH_POLL_MS);
+    document.addEventListener("visibilitychange", refreshVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshVisible);
+    };
   }, [refresh]);
   if (!data) return null;
   if (!data.db.ok) {
@@ -35,6 +40,7 @@ function HealthPill() {
   return (
     <button
       className={`pill healthpill ${data.ai.ready ? "ok" : "warnpill"}`}
+      aria-label={data.ai.ready ? t("health.ai", { names: data.ai.providers.slice(0, 2).join(", ") }) : t("health.noAi")}
       onClick={() => setTab("ai")}
       title={data.ai.ready ? detail : t("health.noAi.hint")}
     >

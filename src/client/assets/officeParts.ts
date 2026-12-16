@@ -96,7 +96,7 @@ export function buildRoomShell(parent: THREE.Object3D, room: RoomDef, manifest: 
 }
 
 /** Bàn + ghế + màn hình đặt tại vị trí ngồi của một agent. */
-export function buildAgentDesk(parent: THREE.Object3D, at: { x: number; z: number }, manifest: Manifest | null): void {
+export function buildAgentDesk(parent: THREE.Object3D, at: { x: number; z: number }, manifest: Manifest | null): THREE.Group {
   const l = deskLayout(1, 7)[0];
   const group = new THREE.Group();
   group.position.set(at.x, 0, at.z);
@@ -111,6 +111,7 @@ export function buildAgentDesk(parent: THREE.Object3D, at: { x: number; z: numbe
     manifest,
     0xb0a08c,
   );
+  return group;
 }
 
 const STATUS_HEX: Record<string, string> = {

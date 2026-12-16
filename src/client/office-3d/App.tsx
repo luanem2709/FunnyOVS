@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Component, lazy, Suspense, useEffect, useMemo, type KeyboardEvent, type ReactNode } from "react";
 import { OfficeFallback } from "./fallback/OfficeFallback.js";
 import { useT } from "./i18n/index.js";
 import { forceFallback, isWebGLAvailable } from "./lib/webgl.js";
@@ -38,14 +38,15 @@ export function App() {
   const webglLost = useOfficeStore((s) => s.webglLost);
   const offline = useOfficeStore((s) => s.connection !== "open");
   const onboarded = useSettings((s) => s.onboarded);
-  const webgl = useMemo(() => isWebGLAvailable(), []);
   const forced = useMemo(() => forceFallback(), []);
+  const webgl = useMemo(() => !forced && isWebGLAvailable(), [forced]);
   const tab = useUi((u) => u.tab);
   const setTab = useUi((u) => u.setTab);
   const settingsOpen = useUi((u) => u.settingsOpen);
   const openSettings = useUi((u) => u.openSettings);
   const closeSettings = useUi((u) => u.closeSettings);
-  const [dockOpen, setDockOpen] = useState(() => typeof window === "undefined" || window.innerWidth >= 900);
+  const dockOpen = useUi((s) => s.dockOpen);
+  const toggleDock = useUi((s) => s.toggleDock);
 
   const lang = useSettings((s) => s.lang);
   // Trang phải khai báo đúng ngôn ngữ đang hiển thị (trình đọc màn hình chọn giọng đọc theo `lang`).
@@ -98,7 +99,7 @@ export function App() {
       </main>
 
       <aside className={`dock left${dockOpen ? "" : " closed"}`} aria-label={t("tab.org")}>
-        <button className="dock-toggle" onClick={() => setDockOpen((v) => !v)} aria-expanded={dockOpen} aria-label={dockOpen ? t("common.close") : t("tab.org")}>
+        <button className="dock-toggle" onClick={toggleDock} aria-expanded={dockOpen} aria-label={dockOpen ? t("common.close") : t("tab.org")}>
           {dockOpen ? "‹" : "›"}
         </button>
         {dockOpen && (
