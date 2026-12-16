@@ -142,6 +142,9 @@ export interface ActionResult {
   model?: string;
 }
 
+export const runDesktop = (action: import("../../../shared/desktop.js").DesktopApp | "save", name?: string, content?: string) =>
+  call("/api/ai/desktop", { method: "POST", ...json({ action, name, content, confirmed: true }) });
+
 export type LocalTurn = { role: "user" | "assistant"; content: string };
 export const localChat = (messages: LocalTurn[]): Promise<{ text: string }> =>
   call("/api/ai/local-chat", { method: "POST", ...json({ messages }) });

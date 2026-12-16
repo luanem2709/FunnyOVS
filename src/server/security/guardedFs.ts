@@ -3,6 +3,7 @@
  * Không có đường nào để agent đọc/ghi file trên máy người dùng mà bỏ qua PermissionManager.
  */
 import fs from "node:fs/promises";
+import { validNoteName } from "../../shared/desktop.js";
 import path from "node:path";
 import { PermissionManager } from "./permissions.js";
 import { checkPath, workspaceRoot } from "../sandbox/pathGuard.js";
@@ -42,6 +43,16 @@ export class GuardedFs {
     } catch (e) {
       return { ok: false, error: (e as Error).message };
     }
+  }
+
+  /** Create a new workspace note without following links or replacing an existing file. */
+  async createNote(name: string, content: string): Promise<void> {
+    if (!validNoteName(name) || !content.trim() || content.length > 12000) throw new Error("Invalid note");
+    const root = workspaceRoot();
+    const target = path.join(root, name);
+    const pre = this.precheck("local-chat", "Qwen", target, "write", "Save reviewed note");
+    if (!pre.ok || !checkPath(target, root).ok) throw new Error("Invalid destination");
+    await fs.writeFile(target, content, { encoding: "utf8", flag: "wx" });
   }
 
   async writeFile(

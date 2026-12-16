@@ -14,6 +14,9 @@ Chế độ này dùng mô hình đã huấn luyện sẵn. Máy chủ FunnyOVS 
 
 - Script bật `OFFICE_LOCAL_ONLY=1` cho phiên chạy này. Khởi động ứng dụng thông thường vẫn dùng cấu hình nhà cung cấp ban đầu.
 - Mô hình có cửa sổ 8192 token, xử lý một yêu cầu mỗi lần và tự ngủ sau 120 giây rảnh. Lần hỏi kế tiếp sẽ mất thêm thời gian nạp lại.
-- Chat chỉ xử lý văn bản. Gửi tối đa 2000 ký tự mỗi lượt và giữ tối đa ba cặp hỏi đáp gần nhất trong giới hạn 5000 ký tự ngữ cảnh gửi đi. Đổi thẻ trong ứng dụng sẽ xóa lịch sử chat.
+- Gửi tối đa 2000 ký tự mỗi lượt. Ngữ cảnh gồm tối đa ba cặp hỏi đáp trước và câu hiện tại, tổng cộng tối đa 5000 ký tự. Đổi thẻ trong ứng dụng sẽ xóa lịch sử chat.
+- **Đính kèm** cho phép bạn chọn một tệp TXT hoặc MD mã UTF-8 tối đa 2800 ký tự. Nội dung chỉ gửi cho Qwen khi bạn gửi câu hỏi. Dùng **Xóa chat** để bỏ ngữ cảnh tài liệu sau khi hoàn tất.
+- Chọn **Lưu thành tệp** dưới câu trả lời, sửa nội dung và tên rồi bấm **Lưu tệp mới**. Chỉ tạo TXT hoặc MD trong thư mục làm việc, không ghi đè. Thư mục mặc định là `FunnyOVS-Local/office/workspace`.
+- Chọn **Mở trên máy** hoặc gõ riêng một lệnh như “mở Notepad”, “mở máy tính”, “mở Chrome”, “mở thư mục làm việc”. Kiểm tra đích rồi chọn **Mở** hoặc **Hủy**. Lệnh được nhận diện trực tiếp từ câu nhập khi không đính kèm tài liệu. Nội dung tài liệu và phản hồi của mô hình không được thực thi. Chrome mở trang trống và cần được cài ở Program Files. Tính năng chỉ khởi chạy ứng dụng, không nhập liệu bên trong.
 - Chế độ này giới hạn tuyến gọi AI. Các tính năng độc lập như duyệt web, email, GitHub vẫn có thể dùng mạng khi được sử dụng.
 - Dữ liệu của phiên bản này nằm trong `FunnyOVS-Local/office`. Xem các tệp *.err.log trong FunnyOVS-Local khi không khởi động được.

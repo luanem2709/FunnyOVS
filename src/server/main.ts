@@ -899,6 +899,7 @@ const scheduler = new Scheduler({
 scheduler.start();
 
 registerBusinessRoutes(app, {
+  fsGuard,
   audit,
   scheduler,
   dataDir: DATA_DIR,

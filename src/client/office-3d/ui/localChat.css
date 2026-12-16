@@ -1,6 +1,16 @@
 @media (min-width: 1000px) {
   .dock.left:not(.closed):has(.local-chat) { width: clamp(350px, 30vw, 420px); }
 }
+.local-chat [hidden] { display: none; }
+.lc-tools { display: flex; gap: 8px; }
+.lc-tools > * { flex: 1; min-width: 0; }
+.lc-tools select { border: 1px solid #414c68; border-radius: 8px; background: #1a253a; padding: 6px; color: #cedaff; }
+.lc-review { display: flex; flex: 1; min-height: 170px; flex-direction: column; gap: 10px; padding: 12px; background: #171f30; border-radius: 12px; }
+.lc-review textarea { flex: 1; resize: none; line-height: 1.5; }
+.lc-review textarea, .lc-review input { min-width: 0; color: inherit; background: #0f1726; border: 1px solid #47567c; border-radius: 8px; padding: 8px; }
+.lc-notice, .lc-review small { color: #a9e8dd; overflow-wrap: anywhere; }
+.lc-save { display: block; margin-top: 10px; color: #c6c2ff; }
+.lc-file { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .local-chat { height: 100%; min-height: 340px; display: flex; flex-direction: column; gap: 12px; }
 .lc-head, .lc-compose > div { display: flex; align-items: center; gap: 10px; }
 .lc-head { background: linear-gradient(115deg,#392f6a,#1d2c49 75%); padding: 12px; border: 1px solid #504f86; border-radius: 14px; }
