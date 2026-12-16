@@ -14,7 +14,9 @@ export const bizVi = {
 
   // ---- Kết nối AI ----
   "tab.ai": "AI",
-  "camera.campus": "Toàn cảnh",
+  "camera.city": "Thành phố",
+  "camera.guide": "Chọn tòa nhà để vào phòng",
+  "camera.campus": "Văn phòng",
   "camera.studio": "Cận cảnh",
   "camera.top": "Từ trên",
   "ai.title": "Kết nối AI",
@@ -325,7 +327,9 @@ export const bizEn: Record<keyof typeof bizVi, string> = {
   "alert.approval.title": "Needs your approval",
 
   "tab.ai": "AI",
-  "camera.campus": "Campus",
+  "camera.city": "City",
+  "camera.guide": "Select a building to enter",
+  "camera.campus": "Office",
   "camera.studio": "Close up",
   "camera.top": "Top view",
   "ai.title": "AI connections",

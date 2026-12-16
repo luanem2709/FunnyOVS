@@ -61,7 +61,24 @@ h3 { margin: 14px 0 6px; font-size: 11px; color: var(--muted); text-transform: u
 .native .dockcard { border-radius: 18px; box-shadow: none; }
 .native .tabs button.on { background: linear-gradient(transparent,#173740); color: #8af3dc; border-bottom-color: #68dac7; }
 .native .roomnav { right: 10px; left: 10px; bottom: 9px; justify-content: safe center; border: 1px solid var(--line); }
-.native .hint { display: none; }
+.native .hint, .native .dockcard[hidden], .native .dock.left.closed .dock-toggle,
+.native .stats .st-error:not(.hot), .native .stats .st-pending-approval:not(.hot) { display: none; }
+.native .brand svg rect { fill: #197b7a; }
+.native .brand svg path:last-child { stroke: #197b7a; }
+.native .topbar .segmented button.on { background: #1b524f; color: #acffdf; }
+.native .topbar .danger:not(.armed) { background: #34212c; border-color: #633445; color: #ffb9b1; font-size: 12px; }
+.native .topbar .pill { padding: 5px 10px; background: #0a1322; }
+.native .topbar .chip { border: none; }
+.native .camera-tools button.active { background: #a1efda; color: #103435; font-weight: 650; }
+.native .roomnav button { padding-inline: 14px; color: #c3d3e8; }
+.native .roomnav button:hover { color: #9ef7da; }
+.city-rail, .city-guide { position: absolute; z-index: 4; background: #0e1a2cef; box-shadow: 0 6px 22px #07132638; border: 1px solid #ffffff1a; }
+.city-rail { top: 50%; transform: translateY(-50%); left: 24px; border-radius: 18px; display: grid; gap: 4px; padding: 6px; }
+.city-rail button { display: grid; justify-items: center; gap: 5px; width: 70px; font-weight: 500; font-size: 11px; padding: 11px 0; background: transparent; color: #dce9fa; border: 0; border-radius: 12px; }
+.city-rail button:nth-child(2) { background: #183f43; color: #95f7db; }
+.city-rail button:hover { background: #295669; color: white; }
+.city-guide { top: calc(var(--header-h) + 24px); right: 24px; border-radius: 20px; padding: 7px 14px; font-size: 12px; pointer-events: none; }
+.native .camera-tools { z-index: 3; }
 .native .camera-tools { position: absolute; right: 22px; bottom: 72px; display: flex; gap: 3px; padding: 4px; background: #101c32ec; border-radius: 12px; box-shadow: 0 5px 14px #0c132738; }
 .camera-tools button { background: transparent; border-color: transparent; font-size: 12px; padding: 6px 10px; }
 .camera-tools button:hover { background: #2d425d; }

@@ -40,12 +40,13 @@ export function App() {
   const offline = useOfficeStore((s) => s.connection !== "open");
   const onboarded = useSettings((s) => s.onboarded);
   const native = !!desktop();
+  const city = useUi(u => u.city);
   const forced = useMemo(() => forceFallback(), []);
   const webgl = useMemo(() => !forced && isWebGLAvailable(), [forced]);
   const tab = useUi((u) => u.tab);
   const setTab = useUi((u) => u.setTab);
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("tab") === "ai") setTab("ai");
+    if (!desktop() && new URLSearchParams(window.location.search).get("tab") === "ai") setTab("ai");
   }, [setTab]);
   const settingsOpen = useUi((u) => u.settingsOpen);
   const openSettings = useUi((u) => u.openSettings);
@@ -103,12 +104,26 @@ export function App() {
         )}
       </main>
 
+      {native && !dockOpen && <nav className="city-rail" aria-label={t("app.title")}>
+        {TABS.map((id, index) => <button key={id} onClick={() => setTab(id)}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" stroke="currentColor" fill="none" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
+            <path d={[
+              "M3 20v-2a5 5 0 0110 0v2M12 7a4 4 0 11-8 0 4 4 0 018 0M16 4a3 3 0 010 6M17 14a5 5 0 014 5",
+              "M10 3Q10 12 2 13Q10 14 10 22Q11 14 19 13Q11 12 10 3ZM19 2v6M16 5h6",
+              "M4 5h16v14H4zM4 10h16M9 10v9",
+              "M4 7a9 9 0 11-1 8M4 3v5h5M12 7v6l4 2",
+              "M3 3h7v10H3zM14 3h7v6h-7zM3 17h7v4H3zM14 13h7v8h-7z",
+            ][index]} />
+          </svg>
+          {t("tab." + id)}
+        </button>)}
+      </nav>}
       <aside className={`dock left${dockOpen ? "" : " closed"}`} aria-label={t("tab.org")}>
         <button className="dock-toggle" onClick={toggleDock} aria-expanded={dockOpen} aria-label={dockOpen ? t("common.close") : t("tab.org")}>
-          {dockOpen ? "‹" : "›"}
+          {dockOpen ? "‹" : native ? "✦  " + t("tab." + tab) : "›"}
         </button>
-        {dockOpen && (
-          <div className="card dockcard">
+        {(dockOpen || native) && (
+          <div className="card dockcard" hidden={!dockOpen}>
             <div className="tabs" role="tablist" aria-label={t("tab.list")} onKeyDown={onTabKeys}>
               {TABS.map((id) => (
                 <button
@@ -139,10 +154,11 @@ export function App() {
       </div>
 
       <RoomNav />
+      {native && city && !fallbackReason && <div className="city-guide">{t("camera.guide")}</div>}
       <div className="hint">{t("scene.hint")}</div>
       {native ? !fallbackReason && <div className="camera-tools">
-        {(["campus", "studio", "top"] as const).map(mode =>
-          <button key={mode} onClick={() => {
+        {(["city", "campus", "studio", "top"] as const).map(mode =>
+          <button key={mode} className={mode === "city" && city ? "active" : ""} onClick={() => {
             useOfficeStore.getState().select(null);
             window.dispatchEvent(new CustomEvent("office-camera", { detail: mode }));
           }}>{t("camera." + mode)}</button>)}

@@ -10,6 +10,9 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { findCharacter, loadManifest, type Manifest, type ManifestAsset } from "../../assets/manifest.js";
 import { preloadAssets } from "../../assets/loader.js";
+import { buildCity } from "../../assets/city.js";
+import { desktop } from "../lib/desktop.js";
+import { useUi } from "../store/ui.js";
 import { setupLighting } from "../../assets/lighting.js";
 import { buildEnvironment, resetDecor, setDecorTranslator, tickDecor } from "../../assets/decor.js";
 import { createDayNight, type DayNight } from "../../assets/dayNight.js";
@@ -124,6 +127,7 @@ function useAssets(): Assets | null {
 // ---------------------------------------------------------------------------
 
 interface World {
+  city: ReturnType<typeof buildCity> | null;
   root: THREE.Group;
   effects: Effects;
   rooms: Map<string, RoomDef>;
@@ -195,9 +199,19 @@ function useWorld(assets: Assets | null, departments: DepartmentLite[]): World |
     root.traverse((o) => {
       if (o.userData.roomSign) signs.push(o as THREE.Sprite);
     });
-    setWorld({ root, effects, rooms, facilities, workBoard, signs });
+    const city = desktop() ? buildCity([
+      ...departments.map(d => ({ id: d.id, name: deptName(d.id, true) })),
+      ...FACILITIES.map(f => ({ id: f.id, name: tr(`facility.short.${f.id}`) })),
+    ]) : null;
+    if (city) scene.add(city.root);
+    setWorld({ root, city, effects, rooms, facilities, workBoard, signs });
 
     return () => {
+      if (city) {
+        scene.remove(city.root);
+        city.dispose();
+        releaseWorld(city.root);
+      }
       dayNight.dispose();
       effects.dispose();
       lights.sun.shadow.dispose();
@@ -524,6 +538,20 @@ function EntitiesLayer({ world, assets }: { world: World; assets: Assets }) {
 
   useFrame((state, dtRaw) => {
     const dt = Math.min(0.1, dtRaw);
+    if (world.city) {
+      const city = world.city;
+      city.root.visible = useUi.getState().city;
+      world.root.visible = !city.root.visible;
+      if (city.root.visible) {
+        if (!reducedRef.current) city.update(dt);
+        const scale = THREE.MathUtils.clamp(camera.position.length() / 42, 0.8, 1.44);
+        for (const label of city.labels) {
+          label.visible = labelMode !== "off";
+          label.scale.set(7 * scale, 1.75 * scale, 1);
+        }
+        return;
+      }
+    }
     const t = state.clock.elapsedTime;
     const selected = useOfficeStore.getState().selectedId;
     for (const rec of agents.current.values()) {
@@ -600,6 +628,7 @@ function EntitiesLayer({ world, assets }: { world: World; assets: Assets }) {
 // ---------------------------------------------------------------------------
 
 const cameraPresets = {
+  city: { yaw: -0.38, pitch: 0.68, dist: 56, x: 0, z: 1 },
   campus: { yaw: -0.32, pitch: 0.75, dist: 43, x: 3, z: -3 },
   studio: { yaw: 0.24, pitch: 0.52, dist: 16, x: 0, z: 0 },
   top: { yaw: 0, pitch: 1.48, dist: 48, x: 5, z: -4 },
@@ -617,6 +646,7 @@ function CameraRig() {
     const applyPreset = (mode: keyof typeof cameraPresets) => {
       const preset = cameraPresets[mode];
       if (!preset) return;
+      useUi.getState().setCity(mode === "city");
       s.yaw = preset.yaw;
       s.pitch = preset.pitch;
       s.dist = preset.dist;
@@ -624,7 +654,7 @@ function CameraRig() {
     };
     const changeView = (e: Event) => applyPreset((e as CustomEvent).detail);
     if (document.querySelector(".shell.native")) {
-      applyPreset("campus");
+      applyPreset(useUi.getState().city ? "city" : "campus");
       s.target.copy(s.goal);
     }
     window.addEventListener("office-camera", changeView);
@@ -660,7 +690,10 @@ function CameraRig() {
       const r = el.getBoundingClientRect();
       ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ptr, camera);
-      for (const hit of ray.intersectObjects(scene.children, true)) {
+      const targets = useUi.getState().city
+        ? scene.getObjectByName("city")?.children.filter(o => o.visible && o.userData.roomId) ?? []
+        : scene.children.filter(o => o.visible);
+      for (const hit of ray.intersectObjects(targets, true)) {
         let o: THREE.Object3D | null = hit.object;
         while (o) {
           if (o.userData.entityId) {
@@ -680,7 +713,7 @@ function CameraRig() {
     };
     const wheel = (e: WheelEvent): void => {
       e.preventDefault();
-      s.dist = Math.max(8, Math.min(48, s.dist + e.deltaY * 0.03));
+      s.dist = Math.max(8, Math.min(useUi.getState().city ? 78 : 48, s.dist + e.deltaY * 0.03));
     };
     el.addEventListener("pointerdown", down);
     el.addEventListener("pointermove", move);
@@ -689,10 +722,12 @@ function CameraRig() {
 
     const unsub = useOfficeStore.subscribe((state, prev) => {
       if (state.focus && state.focus !== prev.focus) {
+        if (useUi.getState().city) applyPreset("studio");
         s.goal.set(state.focus.x, 1, state.focus.z);
         s.dist = 14;
       }
       if (state.selectedId && state.selectedId !== prev.selectedId) {
+        if (useUi.getState().city) applyPreset("studio");
         const e = state.entities[state.selectedId];
         if (e?.position) {
           s.goal.set(e.position.x, 1, e.position.z);
@@ -713,10 +748,12 @@ function CameraRig() {
   useFrame((_, dt) => {
     const s = st.current;
     s.target.lerp(s.goal, reducedMotion.current ? 1 : Math.min(1, dt * 4)); // giảm chuyển động: nhảy thẳng tới đích, không lượn
+    const aspect = gl.domElement.clientWidth / Math.max(1, gl.domElement.clientHeight);
+    const dist = useUi.getState().city ? s.dist * THREE.MathUtils.clamp(1.65 / aspect, 1, 1.45) : s.dist;
     camera.position.set(
-      s.target.x + Math.sin(s.yaw) * Math.cos(s.pitch) * s.dist,
-      Math.sin(s.pitch) * s.dist,
-      s.target.z + Math.cos(s.yaw) * Math.cos(s.pitch) * s.dist,
+      s.target.x + Math.sin(s.yaw) * Math.cos(s.pitch) * dist,
+      Math.sin(s.pitch) * dist,
+      s.target.z + Math.cos(s.yaw) * Math.cos(s.pitch) * dist,
     );
     camera.lookAt(s.target.x, 1, s.target.z);
   });

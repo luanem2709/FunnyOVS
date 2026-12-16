@@ -9,7 +9,7 @@ Chế độ này dùng mô hình đã huấn luyện sẵn. Máy chủ FunnyOVS 
 3. Lưu [Qwen3-4B-Q4_K_M.gguf](https://huggingface.co/Qwen/Qwen3-4B-GGUF) trực tiếp trong FunnyOVS-Local. SHA-256 của bản đã thử là `7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5`.
 4. Giải nén [llama.cpp bản Windows Vulkan b13358](https://github.com/ggml-org/llama.cpp/releases/tag/b13358) sao cho có `FunnyOVS-Local/runtime/llama-server.exe` và các DLL đi kèm.
 5. Đặt tên thư mục kho là `FunnyOVS`. Chạy `.\scripts\install-local-desktop.ps1` bằng PowerShell sau khi dựng giao diện. Giữ nguyên cả hai thư mục cạnh nhau. Bản cài này dùng Node.js, mã nguồn và thư viện trong kho.
-6. Mở **FunnyOVS Local** trên Desktop hoặc `FunnyOVS-Local\App\FunnyOVS.exe`. Ứng dụng khởi động Qwen và máy chủ nội bộ, mở thẻ AI trong cửa sổ Electron. Có thể thu gọn bảng bên trái, đổi góc nhìn bằng ba nút dưới cảnh hoặc chọn phòng trên thanh dưới.
+6. Mở **FunnyOVS Local** trên Desktop hoặc `FunnyOVS-Local\App\FunnyOVS.exe`. Ứng dụng khởi động Qwen và máy chủ nội bộ, mở thành phố 3D trong cửa sổ Electron. Chọn tòa nhà có biển hoặc tên phòng trên thanh dưới để vào làm việc. Bấm **Thành phố** để quay lại. Dùng thanh bên trái để mở AI, tổ chức, CRM, nhật ký và tổng quan. Thu gọn bảng AI giữ lại hội thoại cho tới khi đổi thẻ hoặc tải lại ứng dụng.
 7. Nút X thu ứng dụng xuống khay. Nhấp phải biểu tượng FunnyOVS và chọn **Thoát hẳn** để dừng cả ứng dụng và các dịch vụ sau khi hoàn thành công việc. Khi nâng cấp, thoát hẳn rồi dựng và chạy lại script cài đặt.
 
 ## Phạm vi

@@ -3,6 +3,7 @@
  * Tách riêng để Header (chỉ báo AI) có thể mở thẳng tab "AI" mà không phải truyền prop qua nhiều tầng.
  */
 import { create } from "zustand";
+import { desktop } from "../lib/desktop.js";
 import { stepKey } from "../lib/roving.js";
 
 export const TABS = ["org", "ai", "crm", "log", "overview"] as const;
@@ -18,6 +19,8 @@ export function tabAfterKey(current: Tab, key: string): Tab | null {
 export type SettingsSection = "network" | "email" | "github" | "backup" | "audit";
 
 interface UiState {
+  city: boolean;
+  setCity: (city: boolean) => void;
   dockOpen: boolean;
   toggleDock: () => void;
   tab: Tab;
@@ -32,8 +35,10 @@ interface UiState {
 }
 
 export const useUi = create<UiState>((set) => ({
-  tab: "org",
-  dockOpen: typeof window === "undefined" || window.innerWidth > 900,
+  city: !!desktop(),
+  setCity: (city) => set({ city }),
+  tab: desktop() ? "ai" : "org",
+  dockOpen: !desktop() && (typeof window === "undefined" || window.innerWidth > 900),
   toggleDock: () => set((s) => ({ dockOpen: !s.dockOpen })),
   settingsOpen: false,
   settingsSection: null,
