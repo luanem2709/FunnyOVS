@@ -93,7 +93,8 @@ app.disable("x-powered-by");
 
 // Chốt chặn: chỉ nhận Host là loopback (chống DNS rebinding) + header an toàn cơ bản.
 const EXTRA_HOSTS = parseAllowedHosts(process.env.OFFICE_ALLOW_HOSTS);
-const NETWORK = readNetwork(DATA_DIR);
+const localOnly = process.env.OFFICE_LOCAL_ONLY === "1";
+const NETWORK = localOnly ? { lan: false } : readNetwork(DATA_DIR);
 const auth = new AuthManager({ dataDir: DATA_DIR });
 app.use((req, res, next) => {
   if (!isAllowedHost(req.headers.host, EXTRA_HOSTS, NETWORK.lan)) {
@@ -166,7 +167,7 @@ const runLlm = createRunLlm({
   registry,
   cursor: (o) => runCursorAgent(o),
   cursorAvailable: () => Boolean(resolveAgentExe() && getCursorAuth().token),
-  setting: () => configStore.get().llmBackend,
+  setting: () => localOnly ? "router" : configStore.get().llmBackend,
   company: () => process.env.OFFICE_COMPANY ?? "FunnyOVS Corp",
 });
 
@@ -324,7 +325,7 @@ proposals.on("proposal", (p) =>
 
 // ---- Đọc hạn mức Cursor (API nội bộ, có fallback) ----
 async function pollCursorQuota(): Promise<void> {
-  if (!configStore.get().cursorQuotaEnabled) return;
+  if (localOnly || !configStore.get().cursorQuotaEnabled) return;
   const q = await fetchCursorQuota();
   const plan = await fetchPlanInfo();
   budget.setQuota({
@@ -550,6 +551,7 @@ app.get("/api/budget/ledger", (req, res) => {
 
 // --- Hạn mức Cursor (đọc trực tiếp từ API của Cursor) ---
 app.get("/api/quota", async (_req, res) => {
+  if (localOnly) return res.json({ available: false });
   const q = await fetchCursorQuota();
   const plan = await fetchPlanInfo();
   res.json({ ...q, plan });
@@ -606,8 +608,8 @@ app.get("/api/llm/status", (_req, res) => {
   res.json({
     cursorCli: !!resolveAgentExe(),
     cursorAuth: describeCursorAuth(),
-    backend: configStore.get().llmBackend,
-    model: configStore.get().cursorModel,
+    backend: localOnly ? "router" : configStore.get().llmBackend,
+    model: localOnly ? "Qwen3-4B" : configStore.get().cursorModel,
     freeTierOnly: configStore.get().freeTierOnly,
   });
 });
@@ -972,11 +974,11 @@ wss.on("connection", (ws) => {
 const PORT = Number(process.env.PORT ?? 8787);
 // OFFICE_HOST: ứng dụng desktop chỉ lắng nghe 127.0.0.1; mặc định giữ nguyên hành vi cũ.
 // Bật LAN trong cấu hình → lắng nghe mọi giao diện (token bắt buộc cho máy khác); ngược lại theo OFFICE_HOST (mặc định cũ).
-const HOST = NETWORK.lan ? "0.0.0.0" : process.env.OFFICE_HOST;
+const HOST = localOnly ? "127.0.0.1" : NETWORK.lan ? "0.0.0.0" : process.env.OFFICE_HOST;
 const onListening = () => {
   console.log(`[office3d] server: http://localhost:${PORT}`);
   console.log(`[office3d] workspace: ${config.workspace}`);
-  console.log(`[office3d] llm: ${loadLlmConfig() ? "yes" : "no (rule-based mode)"}`);
+  console.log(`[office3d] llm: ${localOnly ? "Qwen3-4B (local only)" : loadLlmConfig() ? "yes" : "no (rule-based mode)"}`);
 };
 if (HOST) server.listen(PORT, HOST, onListening);
 else server.listen(PORT, onListening);

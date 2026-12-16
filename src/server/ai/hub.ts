@@ -69,7 +69,14 @@ export interface HubOptions {
 
 const PROBE_TIMEOUT_MS = 1500;
 
+const LOCAL: ProviderDef = {
+  id: "llamacpp", label: "llama.cpp", kind: "local", defaultModel: "Qwen3-4B",
+  baseUrl: "http://127.0.0.1:8174/v1", keyEnv: [], needsKey: false,
+  free: true, jsonMode: true, priority: 1,
+};
+
 export class AiHub {
+  readonly localOnly: boolean;
   readonly secrets: SecretStore;
   readonly router: LlmRouter;
   private settings: Settings = { disabled: [], models: {} };
@@ -82,7 +89,9 @@ export class AiHub {
 
   constructor(private readonly opts: HubOptions) {
     this.env = opts.env ?? process.env;
-    this.f = opts.fetchImpl ?? fetch;
+    this.localOnly = this.env.OFFICE_LOCAL_ONLY === "1";
+    const request = opts.fetchImpl ?? fetch;
+    this.f = this.localOnly ? (url, init) => request(url, { ...init, redirect: "error" }) : request;
     this.ttl = opts.probeTtlMs ?? 30_000;
     this.secrets = new SecretStore(path.join(opts.dataDir, "secrets.json"));
     this.settingsFile = path.join(opts.dataDir, "ai.json");
@@ -101,7 +110,7 @@ export class AiHub {
       fetchImpl: this.f,
       now: opts.now,
       secrets: () => this.secrets.allValues(),
-      rediscoverModels: (p) => this.rediscover(p),
+      rediscoverModels: this.localOnly ? undefined : (p) => this.rediscover(p),
       onSuccess: (r) => opts.onUsage?.(r),
     });
   }
@@ -119,6 +128,7 @@ export class AiHub {
 
   /** Khoá hiệu lực của một nhà cung cấp: kho khoá trước, rồi biến môi trường. */
   private keyOf(def: ProviderDef): { key?: string; source?: "env" | "stored" } {
+    if (this.localOnly) return {};
     const stored = this.secrets.get(`ai.${def.id}.key`);
     if (stored) return { key: stored, source: "stored" };
     for (const name of def.keyEnv) {
@@ -145,6 +155,7 @@ export class AiHub {
   }
 
   private modelOf(def: ProviderDef, probe?: Probe): string {
+    if (this.localOnly) return LOCAL.defaultModel!;
     const override = this.settings.models[def.id];
     if (override) return override;
     if (def.id === "custom") return (this.env.OFFICE_LLM_MODEL ?? this.env.OPENAI_MODEL ?? "gpt-4o-mini").trim();
@@ -181,6 +192,7 @@ export class AiHub {
       }
       const json = (await res.json().catch(() => null)) as { data?: Array<{ id?: unknown }> } | null;
       const models = (json?.data ?? []).map((m) => (typeof m.id === "string" ? m.id : "")).filter(Boolean);
+      if (this.localOnly && !models.includes(LOCAL.defaultModel!)) return { state: "offline", models, at };
       return { state: "ready", models, at };
     } catch {
       return { state: "offline", detailKey: def.kind === "custom" ? "ai.detail.unreachable" : "ai.detail.notRunning", models: [], at };
@@ -193,7 +205,7 @@ export class AiHub {
   async refresh(): Promise<void> {
     if (this.probing) return this.probing;
     this.probing = (async () => {
-      const defs = CATALOG.filter((d) => this.isConfigured(d));
+      const defs = this.orderedDefs();
       const results = await Promise.all(defs.map(async (d) => [d.id, await this.probeOne(d)] as const));
       for (const [id, p] of results) this.probes.set(id, p);
     })().finally(() => {
@@ -214,6 +226,7 @@ export class AiHub {
   }
 
   private orderedDefs(): ProviderDef[] {
+    if (this.localOnly) return [LOCAL];
     const order = this.settings.order;
     const rank = (d: ProviderDef): number => {
       const i = order?.indexOf(d.id) ?? -1;
@@ -378,6 +391,7 @@ export class AiHub {
    * Lệnh là hằng số, không nhận tham số từ người dùng.
    */
   async startOmniRoute(waitMs = 25_000): Promise<ActionResult> {
+    if (this.localOnly) return { ok: false, message: "Local AI only" };
     await this.refresh();
     if (this.probes.get("omniroute")?.state === "ready") return result(true, "ai.omni.running");
     try {

@@ -142,6 +142,9 @@ export interface ActionResult {
   model?: string;
 }
 
+export type LocalTurn = { role: "user" | "assistant"; content: string };
+export const localChat = (messages: LocalTurn[]): Promise<{ text: string }> =>
+  call("/api/ai/local-chat", { method: "POST", ...json({ messages }) });
 export const getAiStatus = (refresh = false): Promise<AiStatusResponse> => call(`/api/ai/status${refresh ? "?refresh=1" : ""}`);
 export const refreshAi = (): Promise<AiStatusResponse> => call("/api/ai/refresh", { method: "POST" });
 export const testAi = (id: string): Promise<ActionResult> => call(`/api/ai/${enc(id)}/test`, { method: "POST" });

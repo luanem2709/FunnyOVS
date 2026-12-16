@@ -18,6 +18,7 @@ import {
   testAi,
   type ActionResult,
 } from "../lib/api.js";
+import { LocalChat } from "./LocalChat.js";
 import { usePoll } from "../lib/usePoll.js";
 import { useHealth } from "../store/health.js";
 
@@ -210,6 +211,9 @@ export function AiPanel() {
   };
 
   const providers = data?.providers ?? [];
+  if (providers[0]?.id === "llamacpp") {
+    return <LocalChat ready={!error && providers[0].state === "ready"} scanning={scanning} rescan={rescan} />;
+  }
   const ready = providers.filter((p) => p.state === "ready").length;
 
   return (

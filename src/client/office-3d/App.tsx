@@ -42,6 +42,9 @@ export function App() {
   const webgl = useMemo(() => !forced && isWebGLAvailable(), [forced]);
   const tab = useUi((u) => u.tab);
   const setTab = useUi((u) => u.setTab);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("tab") === "ai") setTab("ai");
+  }, [setTab]);
   const settingsOpen = useUi((u) => u.settingsOpen);
   const openSettings = useUi((u) => u.openSettings);
   const closeSettings = useUi((u) => u.closeSettings);

@@ -73,6 +73,26 @@ export function registerBusinessRoutes(app: Express, d: BusinessDeps): void {
       fail(res, e);
     }
   });
+  app.post("/api/ai/local-chat", async (req, res) => {
+    if (!loopbackOnly(req, res)) return;
+    if (!d.hub.localOnly) return apiError(res, 403, "badRequest");
+    const turns = req.body?.messages;
+    if (!Array.isArray(turns) || !turns.length || turns.length > 7 || turns.length % 2 === 0 ||
+        turns.some((m, i) => m?.role !== (i % 2 ? "assistant" : "user") ||
+          typeof m.content !== "string" || !m.content.trim()) ||
+        turns.reduce((sum, m) => sum + m.content.length, 0) > 5000) {
+      return apiError(res, 400, "badRequest");
+    }
+    try {
+      const reply = await d.hub.chat([
+        { role: "system", content: "You are FunnyOVS, a local office assistant. Reply concisely in the user's language. You can draft text but cannot access files or perform actions." },
+        ...turns.map(({ role, content }) => ({ role, content })),
+      ], { maxTokens: 640, timeoutMs: 90000 });
+      res.json({ text: reply.text });
+    } catch {
+      res.status(503).json({ error: "Local AI unavailable" });
+    }
+  });
   app.post("/api/ai/refresh", async (_req, res) => {
     try {
       res.json({ providers: await d.hub.status(true), anyReady: d.hub.hasProvider() });

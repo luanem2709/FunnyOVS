@@ -1,0 +1,25 @@
+@media (min-width: 1000px) {
+  .dock.left:not(.closed):has(.local-chat) { width: clamp(350px, 30vw, 420px); }
+}
+.local-chat { height: 100%; min-height: 340px; display: flex; flex-direction: column; gap: 12px; }
+.lc-head, .lc-compose > div { display: flex; align-items: center; gap: 10px; }
+.lc-head { background: linear-gradient(115deg,#392f6a,#1d2c49 75%); padding: 12px; border: 1px solid #504f86; border-radius: 14px; }
+.lc-head strong { font-size: 16px; }
+.lc-head small { display: block; color: #ffc994; margin-top: 3px; }
+.lc-head .available { color: #81f0d3; }
+.lc-head button { margin-left: auto; background: #13182d66; border-color: #ffffff30; }
+.lc-log { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; overflow-wrap: anywhere; }
+.lc-log p { color: #b7c4d9; line-height: 1.55; margin: 6px 0 16px; }
+.lc-intro { padding: clamp(6px,4vh,48px) 4px 0; }
+.lc-intro h2 { margin: 0; font-size: 21px; letter-spacing: -.5px; }
+.lc-intro button { width: 100%; display: flex; justify-content: space-between; margin-bottom: 8px; background: #192235; padding: 11px 14px; border-radius: 10px; }
+.lc-intro span { color: #b7afff; }
+.lc-intro button:hover { background: #283657; border-color: #8a92ec; }
+.lc-turn { white-space: pre-wrap; padding: 12px 14px; line-height: 1.6; margin: 0 12px 12px 0; background: #1b2331; border-radius: 14px 14px 14px 3px; }
+.lc-turn.user { margin: 0 0 12px auto; background: #413d82; width: fit-content; max-width: 88%; border-radius: 14px 14px 3px; }
+.lc-compose { background: #171e2c; padding: 10px; border-radius: 14px; border: 1px solid #384663; }
+.lc-compose:focus-within { border-color: #a69cff; }
+.lc-compose textarea { font: inherit; line-height: 1.5; background: transparent; color: inherit; width: 100%; border: none; resize: none; padding: 3px; outline: none; box-sizing: border-box; }
+.lc-compose small { margin-left: auto; color: #abb9ce; }
+.lc-compose button:first-child { border: none; background: transparent; }
+.lc-compose button:last-child { background: #bbb6ff; color: #171332; font-weight: 700; padding: 8px 14px; }
