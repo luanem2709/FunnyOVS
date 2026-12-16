@@ -276,29 +276,55 @@ export function buildEnvironment(scene: THREE.Object3D, ground: THREE.Mesh): voi
     void t;
   });
 
-  // --- Bãi cỏ ---
-  ground.position.y = -0.03;
+  // --- Waterfront campus ---
   ground.scale.set(3, 3, 1);
-  const grassTex = canvasTexture(256, 256, (c) => {
-    c.fillStyle = "#8db077";
+  const water = canvasTexture(256, 256, (c) => {
+    c.fillStyle = "#4297ac";
     c.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 2200; i++) {
-      const g = 120 + Math.floor(Math.random() * 60);
-      c.fillStyle = `rgba(${70 + Math.floor(Math.random() * 40)},${g},${60 + Math.floor(Math.random() * 30)},0.35)`;
-      c.fillRect(Math.random() * 256, Math.random() * 256, 2, 3);
+    for (let i = 0; i < 64; i++) {
+      c.fillStyle = i % 3 ? "#b7f6ff36" : "#166a891f";
+      c.fillRect(i * 97 % 256, i * 61 % 256, 5 + i % 17, 1 + i % 2);
     }
   });
-  grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
-  grassTex.repeat.set(70, 70);
-  (ground.material as THREE.MeshStandardMaterial).map = grassTex;
+  water.wrapS = water.wrapT = THREE.RepeatWrapping;
+  water.repeat.set(32, 32);
+  (ground.material as THREE.MeshStandardMaterial).map = water;
+  // A landscaped island, two piers and a distant skyline. Shared materials are batched below.
+  const lawn = std(0x80ba99);
+  const quay = std(0x476987);
+  const timber = std(0xd4a271);
+  const glass = std(0x789bb9);
+  const pearl = std(0xb1c9da);
+  const windows = std(0x44728c, 0.4, 0.1, 0x549cbd, 0.18);
+  const glow = std(0xfec984, 0.6, 0, 0xffbe66, 0.65);
+  ground.position.y = -0.75;
+  envStatic.add(box(SLAB.w + 10, 0.9, SLAB.d + 10, quay, SLAB.cx, -0.59, SLAB.cz, false));
+  envStatic.add(box(SLAB.w + 9.6, 0.15, SLAB.d + 9.6, lawn, SLAB.cx, -0.125, SLAB.cz, false));
+  for (const x of [-12, 16]) {
+    envStatic.add(box(4, 0.35, 12, timber, x, -0.16, -37, false));
+    for (const side of [-1, 1]) for (let z = -42; z < -31; z += 3) {
+      envStatic.add(box(0.2, 1.4, 0.2, quay, x + side * 1.9, -0.1, z, false));
+      envStatic.add(box(0.24, 0.14, 0.24, glow, x + side * 1.9, 0.65, z, false));
+    }
+  }
+  for (let i = 0; i < 34; i++) {
+    const x = -58 + (i % 17) * 7.5;
+    const z = i < 17 ? -56 - (i % 3) * 2 : -71;
+    const h = 5 + (i * 13 % 11) + (i < 17 ? 0 : 8);
+    const w = 4 + (i % 3);
+    envStatic.add(box(w, h + 1, 5, i % 2 ? glass : pearl, x, h / 2 - 0.5, z, false));
+    for (let y = 1; y < h; y += 1.4)
+      envStatic.add(box(w + 0.05, 0.53, 5.05, (i + Math.floor(y)) % 9 ? windows : glow, x, y, z, false));
+    envStatic.add(box(w * 0.58, 1.2, 3, quay, x, h + 0.6, z, false));
+  }
   (ground.material as THREE.MeshStandardMaterial).color.set(0xffffff);
   (ground.material as THREE.MeshStandardMaterial).needsUpdate = true;
 
   // --- Nền lát gạch dưới toàn bộ toà nhà ---
   const tileTex = canvasTexture(128, 128, (c) => {
-    c.fillStyle = "#d6d2c8";
+    c.fillStyle = "#b8cad5";
     c.fillRect(0, 0, 128, 128);
-    c.strokeStyle = "rgba(120,114,100,0.55)";
+    c.strokeStyle = "rgba(76,109,138,0.24)";
     c.lineWidth = 2;
     c.strokeRect(1, 1, 126, 126);
     c.fillStyle = "rgba(255,255,255,0.18)";
@@ -309,7 +335,7 @@ export function buildEnvironment(scene: THREE.Object3D, ground: THREE.Mesh): voi
   tileTex.repeat.set(SLAB.w / 2.2, SLAB.d / 2.2);
   const slab = new THREE.Mesh(
     new THREE.PlaneGeometry(SLAB.w, SLAB.d),
-    new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
+    new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.9 }),
   );
   slab.rotation.x = -Math.PI / 2;
   slab.position.set(SLAB.cx, 0.004, SLAB.cz);
@@ -317,7 +343,7 @@ export function buildEnvironment(scene: THREE.Object3D, ground: THREE.Mesh): voi
   scene.add(slab);
 
   // Gờ viền nền
-  const curb = std(0x9a958a, 0.9);
+  const curb = std(0x516c83, 0.9);
   const hw = SLAB.w / 2;
   const hd = SLAB.d / 2;
   for (const [w, d, x, z] of [
@@ -349,6 +375,28 @@ export function buildEnvironment(scene: THREE.Object3D, ground: THREE.Mesh): voi
   for (let x = SLAB.cx - hw + 1; x < SLAB.cx + hw; x += 3.1) {
     envStatic.add(ball(0.5, bush, x, 0.35, SLAB.cz + hd + 0.9, false));
     envStatic.add(ball(0.5, bush, x + 1.5, 0.35, SLAB.cz - hd - 0.9, false));
+  }
+
+  // Courtyard gardens keep the walkways between departments open.
+  const petals = [std(0xffa99a), std(0xffcf75), std(0xb4a7fc)];
+  for (const [x, z, w, depth] of [
+    [-12, -18.5, 10, 11], [9, -19, 5.6, 10], [16, 13.5, 13, 4],
+    [-6.7, -3, 1.8, 7], [6.8, -3, 1.8, 7],
+  ]) {
+    envStatic.add(box(w, 0.24, depth, timber, x, 0.12, z, false));
+    envStatic.add(box(w - 0.32, 0.12, depth - 0.32, lawn, x, 0.29, z, false));
+    for (const side of [-1, 1]) {
+      const tx = x + (w > depth ? side * w * 0.31 : 0);
+      const tz = z + (w > depth ? 0 : side * depth * 0.29);
+      envStatic.add(makeTree(tx, tz, w < 3 ? 0.63 : 1.25, n++));
+      for (let j = 0; j < 6; j++) {
+        const bx = tx + Math.cos(j * Math.PI / 3) * Math.min(w / 4, 1.3);
+        const bz = tz + Math.sin(j * Math.PI / 3) * 0.8;
+        envStatic.add(ball(0.36, bush, bx, 0.51, bz, false));
+        envStatic.add(ball(0.14, petals[j % 3], bx, 0.83, bz, false));
+      }
+    }
+    if (w > 4) envStatic.add(makeBench(x, z + depth / 2 + 0.8, 0));
   }
 
   // --- Đèn đường ---

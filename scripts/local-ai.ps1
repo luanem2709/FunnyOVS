@@ -3,6 +3,12 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot
 $homeDir = Join-Path (Split-Path $repo) 'FunnyOVS-Local'
 $runtime = Join-Path $homeDir 'runtime\llama-server.exe'
+$desktop = Join-Path $homeDir 'App\FunnyOVS.exe'
+if (!$NoBrowser -and !$Stop) {
+  if (!(Test-Path $desktop)) { throw 'Run scripts/install-local-desktop.ps1 first.' }
+  Start-Process -FilePath $desktop -WorkingDirectory (Split-Path $desktop)
+  return
+}
 $url = 'http://127.0.0.1:8788/office-3d/?tab=ai'
 function Find-OfficeProcess($name) {
   $file = "$homeDir\$name.pid"
@@ -39,7 +45,6 @@ for ($i=0; $i -lt 90; $i++) {
   try {
     $status = Invoke-RestMethod 'http://127.0.0.1:8788/api/ai/status?refresh=1' -TimeoutSec 3
     if ($status.providers[0].id -eq 'llamacpp' -and $status.anyReady) {
-      if (!$NoBrowser) { Start-Process $url }
       Write-Output $url
       return
     }

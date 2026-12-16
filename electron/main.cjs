@@ -16,6 +16,31 @@ const fs = require("node:fs");
 const net = require("node:net");
 const path = require("node:path");
 
+// The local Windows edition lives at FunnyOVS-Local/App/resources/app.
+const localEdition = app.isPackaged && fs.existsSync(path.join(__dirname, "local-edition"));
+const localRoot = path.resolve(__dirname, "../../..");
+const serviceScript = path.resolve(localRoot, "../FunnyOVS/scripts/local-ai.ps1");
+const serviceArgs = ["-NoProfile", "-File", serviceScript];
+if (localEdition) {
+  app.setAppUserModelId("FunnyOVS.Local");
+  app.setPath("userData", path.join(localRoot, "desktop-profile"));
+}
+
+function localServices(stop = false) {
+  const powershell = path.join(process.env.SystemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  const args = [...serviceArgs, stop ? "-Stop" : "-NoBrowser"];
+  const options = { windowsHide: true, timeout: stop ? 12000 : 120000 };
+  if (stop) return require("node:child_process").execFileSync(powershell, args, options);
+  return new Promise((resolve, reject) => {
+    // Detached model and office processes can outlive the launcher and inherit pipes.
+    // Only the PowerShell exit status signals readiness.
+    const launcher = spawn(powershell, args, { ...options, stdio: "ignore" });
+    launcher.once("error", reject);
+    launcher.once("exit", (code) => code === 0 ? resolve(8788) :
+      reject(new Error("Không khởi động được dịch vụ. Xem *.err.log trong " + localRoot)));
+  });
+}
+
 const IS_DEV = !app.isPackaged;
 const DEV_SERVER_PORT = 8787;
 const DEV_CLIENT_URL = "http://localhost:5173";
@@ -138,6 +163,7 @@ function readUserEnv(dir) {
 }
 
 async function startServer() {
+  if (localEdition) return localServices();
   const userDir = app.getPath("userData");
   fs.mkdirSync(userDir, { recursive: true });
   const port = IS_DEV ? DEV_SERVER_PORT : await freePort();
@@ -203,6 +229,7 @@ function viewFile() {
   return path.join(app.getPath("userData"), "view.json");
 }
 function readView() {
+  if (localEdition && !fs.existsSync(viewFile())) return "unified";
   try {
     const v = JSON.parse(fs.readFileSync(viewFile(), "utf8")).view;
     return v === "unified" ? "unified" : "classic";
@@ -211,7 +238,7 @@ function readView() {
   }
 }
 function viewUrl(view) {
-  return view === "unified" ? `${baseUrl}/office-3d/` : `${baseUrl}/`;
+  return view === "unified" ? `${baseUrl}/office-3d/${localEdition ? "?tab=ai&localApp=1" : ""}` : `${baseUrl}/`;
 }
 function switchView(view) {
   try {
@@ -338,7 +365,7 @@ ipcMain.on("desktop:pending", (_e, count) => {
 
 function buildMenu() {
   const userDir = app.getPath("userData");
-  const workspace = IS_DEV ? path.join(path.join(__dirname, ".."), "workspace") : path.join(userDir, "workspace");
+  const workspace = localEdition ? path.join(localRoot, "office", "workspace") : IS_DEV ? path.join(path.join(__dirname, ".."), "workspace") : path.join(userDir, "workspace");
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       {
@@ -346,7 +373,7 @@ function buildMenu() {
         submenu: [
           { label: "Mở thư mục workspace của agent", click: () => void shell.openPath(workspace) },
           { label: "Mở thư mục nhật ký (gửi kèm khi báo lỗi)", click: () => void shell.openPath(path.dirname(logFile())) },
-          { label: "Mở thư mục dữ liệu", click: () => void shell.openPath(IS_DEV ? path.join(__dirname, "..", ".data") : path.join(userDir, "data")) },
+          { label: "Mở thư mục dữ liệu", click: () => void shell.openPath(localEdition ? path.join(localRoot, "office", ".data") : IS_DEV ? path.join(__dirname, "..", ".data") : path.join(userDir, "data")) },
           { type: "separator" },
           { role: "quit", label: "Thoát" },
         ],
@@ -378,10 +405,10 @@ app.on("web-contents-created", (_e, contents) => {
   contents.on("will-attach-webview", (e) => e.preventDefault());
 });
 
-if (!app.requestSingleInstanceLock()) {
+if (!app.requestSingleInstanceLock() || (localEdition && process.argv.includes("--quit"))) {
   app.quit();
 } else {
-  app.on("second-instance", showWindow);
+  app.on("second-instance", (_event, argv) => localEdition && argv.includes("--quit") ? app.quit() : showWindow());
 
   app.whenReady().then(async () => {
     // Giao diện không cần quyền trình duyệt nào (thông báo đi qua tiến trình chính): từ chối tất cả.
@@ -412,6 +439,9 @@ Nhật ký: ${logFile()}`);
   // Cửa sổ chỉ bị ẩn (xuống khay), nên không thoát khi hết cửa sổ.
   app.on("window-all-closed", () => {});
   app.on("before-quit", () => {
+    if (localEdition && !quitting) {
+      try { localServices(true); } catch (err) { log("stop local services", err); }
+    }
     quitting = true;
     stopServer();
   });

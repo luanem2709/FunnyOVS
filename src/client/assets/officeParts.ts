@@ -24,26 +24,30 @@ export interface RoomDef {
 
 const WALL_H = 3.2;
 const WALL_T = 0.16;
-const WALL_MAT = new THREE.MeshStandardMaterial({ color: 0xe8e2d6, roughness: 0.92 });
+const WALL_MAT = new THREE.MeshStandardMaterial({ color: 0xe4e8ee, roughness: 0.92 });
 
 export function makeSign(text: string, w: number, h: number, color = "#4f9cf9"): THREE.Sprite {
   const cvs = document.createElement("canvas");
   cvs.width = 512;
   cvs.height = 128;
   const ctx = cvs.getContext("2d")!;
-  ctx.fillStyle = "rgba(13,17,23,0.86)";
-  ctx.fillRect(0, 0, 512, 128);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 4;
-  ctx.strokeRect(2, 2, 508, 124);
+  ctx.font = "600 49px Segoe UI, sans-serif";
+  const width = Math.min(508, ctx.measureText(text).width + 84);
+  ctx.fillStyle = "rgba(13,27,49,0.95)";
+  ctx.beginPath();
+  ctx.roundRect(256 - width / 2, 10, width, 108, 38);
+  ctx.fill();
   ctx.fillStyle = color;
-  ctx.font = "bold 40px sans-serif";
+  ctx.beginPath();
+  ctx.arc(284 - width / 2, 64, 10, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#f2fbff";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(text, 256, 66);
+  ctx.fillText(text, 268, 65, width - 70);
   const tex = new THREE.CanvasTexture(cvs);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false }));
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, toneMapped: false }));
   spr.scale.set(w, h, 1);
   // Biển phòng: renderer thu nhỏ khi camera ở gần để không che cả màn hình (xem OfficeScene).
   spr.userData.roomSign = [w, h];
@@ -74,7 +78,7 @@ export function buildRoomShell(parent: THREE.Object3D, room: RoomDef, manifest: 
     parent.add(w);
   }
 
-  const sign = makeSign(room.name.toUpperCase(), Math.min(size.w * 0.78, 7.5), 1.0, "#1f6feb");
+  const sign = makeSign(room.name, Math.min(size.w * 0.84, 7.1), 1.72, "#62e5cd");
   sign.position.set(center.x, WALL_H + 0.75, center.z - size.d / 2);
   parent.add(sign);
 

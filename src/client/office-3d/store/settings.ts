@@ -2,6 +2,7 @@
  * Cài đặt người dùng (lưu localStorage): ngôn ngữ, tên công ty, hoạt cảnh nhàn rỗi, nhãn, chất lượng, chuyển động, đã xem hướng dẫn.
  * Phần đọc/ghi lưu trữ tách ra để test được và không làm hỏng ứng dụng khi localStorage không dùng được.
  */
+import { desktop } from "../lib/desktop.js";
 import { create } from "zustand";
 import type { Lang } from "../i18n/dictionaries.js";
 
@@ -58,7 +59,9 @@ function detect(): Lang {
 
 function load(): SettingsData {
   try {
-    return parseSettings(typeof localStorage === "undefined" ? null : localStorage.getItem(STORAGE_KEY), detect());
+    const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(STORAGE_KEY);
+    if (!raw && desktop() && location.search.includes("localApp=1")) return { ...defaultSettings("vi"), onboarded: true };
+    return parseSettings(raw, detect());
   } catch {
     return defaultSettings(detect());
   }

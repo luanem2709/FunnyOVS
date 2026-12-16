@@ -1,4 +1,5 @@
 import { Component, lazy, Suspense, useEffect, useMemo, type KeyboardEvent, type ReactNode } from "react";
+import { desktop } from "./lib/desktop.js";
 import { OfficeFallback } from "./fallback/OfficeFallback.js";
 import { useT } from "./i18n/index.js";
 import { forceFallback, isWebGLAvailable } from "./lib/webgl.js";
@@ -38,6 +39,7 @@ export function App() {
   const webglLost = useOfficeStore((s) => s.webglLost);
   const offline = useOfficeStore((s) => s.connection !== "open");
   const onboarded = useSettings((s) => s.onboarded);
+  const native = !!desktop();
   const forced = useMemo(() => forceFallback(), []);
   const webgl = useMemo(() => !forced && isWebGLAvailable(), [forced]);
   const tab = useUi((u) => u.tab);
@@ -81,7 +83,7 @@ export function App() {
         : null;
 
   return (
-    <div className={`shell${offline ? " offline" : ""}`}>
+    <div className={`shell${native ? " native" : ""}${offline ? " offline" : ""}`}>
       <Header onOpenSettings={() => openSettings()} />
       <ConnectionBanner onReconnect={reconnect} />
       <PerfNotice />
@@ -138,9 +140,13 @@ export function App() {
 
       <RoomNav />
       <div className="hint">{t("scene.hint")}</div>
-      <a className="legacy-link" href="/">
-        {t("app.classic")}
-      </a>
+      {native ? !fallbackReason && <div className="camera-tools">
+        {(["campus", "studio", "top"] as const).map(mode =>
+          <button key={mode} onClick={() => {
+            useOfficeStore.getState().select(null);
+            window.dispatchEvent(new CustomEvent("office-camera", { detail: mode }));
+          }}>{t("camera." + mode)}</button>)}
+      </div> : <a className="legacy-link" href="/">{t("app.classic")}</a>}
 
       {!onboarded && <Onboarding />}
       {settingsOpen && <SettingsDialog onClose={closeSettings} />}

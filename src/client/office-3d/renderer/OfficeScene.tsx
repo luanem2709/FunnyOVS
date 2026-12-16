@@ -599,6 +599,12 @@ function EntitiesLayer({ world, assets }: { world: World; assets: Assets }) {
 // Camera: xoay/zoom bằng chuột, bay tới phòng, click chọn thực thể
 // ---------------------------------------------------------------------------
 
+const cameraPresets = {
+  campus: { yaw: -0.32, pitch: 0.75, dist: 43, x: 3, z: -3 },
+  studio: { yaw: 0.24, pitch: 0.52, dist: 16, x: 0, z: 0 },
+  top: { yaw: 0, pitch: 1.48, dist: 48, x: 5, z: -4 },
+};
+
 function CameraRig() {
   const { camera, gl, scene } = useThree();
   const reducedMotion = useRef(false);
@@ -608,6 +614,20 @@ function CameraRig() {
   useEffect(() => {
     const el = gl.domElement;
     const s = st.current;
+    const applyPreset = (mode: keyof typeof cameraPresets) => {
+      const preset = cameraPresets[mode];
+      if (!preset) return;
+      s.yaw = preset.yaw;
+      s.pitch = preset.pitch;
+      s.dist = preset.dist;
+      s.goal.set(preset.x, 1, preset.z);
+    };
+    const changeView = (e: Event) => applyPreset((e as CustomEvent).detail);
+    if (document.querySelector(".shell.native")) {
+      applyPreset("campus");
+      s.target.copy(s.goal);
+    }
+    window.addEventListener("office-camera", changeView);
     // Móc gỡ lỗi/chụp ảnh: window.__officeCam.yaw/pitch/dist/goal (xem scripts/shot-ui.mjs --cam).
     (window as unknown as { __officeCam?: unknown }).__officeCam = s;
     const ray = new THREE.Raycaster();
@@ -682,6 +702,7 @@ function CameraRig() {
     });
     return () => {
       unsub();
+      window.removeEventListener("office-camera", changeView);
       el.removeEventListener("pointerdown", down);
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
