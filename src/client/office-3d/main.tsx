@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { App } from "./App.js";
 import "./office3d.css";
+import "./ui/workspace.css";
 import { useOfficeStore } from "./store/officeStore.js";
 import { ErrorBoundary } from "./ui/ErrorBoundary.js";
 

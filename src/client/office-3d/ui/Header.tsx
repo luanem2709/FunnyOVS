@@ -8,6 +8,7 @@ import { useSettings } from "../store/settings.js";
 import { useHealth } from "../store/health.js";
 import { useOfficeStore } from "../store/officeStore.js";
 import { useUi } from "../store/ui.js";
+import { WorkspaceIcon } from "./WorkspaceIcon.js";
 import { useCounts } from "./panels.js";
 
 const HEALTH_POLL_MS = 20_000;
@@ -36,15 +37,16 @@ function HealthPill() {
       </span>
     );
   }
+  const names = data.ai.providers.slice(0, 2).map(p => p === "llamacpp" ? "Qwen3 4B" : p).join(", ");
   const detail = t("health.detail", { v: data.version, min: Math.round(data.uptimeSec / 60), mb: data.memoryMb });
   return (
     <button
       className={`pill healthpill ${data.ai.ready ? "ok" : "warnpill"}`}
-      aria-label={data.ai.ready ? t("health.ai", { names: data.ai.providers.slice(0, 2).join(", ") }) : t("health.noAi")}
+      aria-label={data.ai.ready ? t("health.ai", { names }) : t("health.noAi")}
       onClick={() => setTab("ai")}
       title={data.ai.ready ? detail : t("health.noAi.hint")}
     >
-      <i /> <span className="pill-text">{data.ai.ready ? t("health.ai", { names: data.ai.providers.slice(0, 2).join(", ") }) : t("health.noAi")}</span>
+      <i /> <span className="pill-text">{data.ai.ready ? t("health.ai", { names }) : t("health.noAi")}</span>
     </button>
   );
 }
@@ -121,7 +123,7 @@ export function Header({ onOpenSettings }: { onOpenSettings: () => void }) {
           {lang === "vi" ? "VI" : "EN"}
         </button>
         <button className="icon" onClick={onOpenSettings} aria-label={t("settings.open")} title={t("settings.open")}>
-          ⚙
+          <WorkspaceIcon name="settings" size={17} />
         </button>
       </div>
     </header>

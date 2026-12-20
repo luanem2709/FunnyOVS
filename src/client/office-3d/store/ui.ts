@@ -18,9 +18,11 @@ export function tabAfterKey(current: Tab, key: string): Tab | null {
 
 export type SettingsSection = "network" | "email" | "github" | "backup" | "audit";
 
+type CameraView = "city" | "campus" | "studio" | "top";
+
 interface UiState {
-  city: boolean;
-  setCity: (city: boolean) => void;
+  cameraView: CameraView;
+  setCameraView: (cameraView: CameraView) => void;
   dockOpen: boolean;
   toggleDock: () => void;
   tab: Tab;
@@ -35,8 +37,8 @@ interface UiState {
 }
 
 export const useUi = create<UiState>((set) => ({
-  city: !!desktop(),
-  setCity: (city) => set({ city }),
+  cameraView: desktop() ? "city" : "campus",
+  setCameraView: (cameraView) => set({ cameraView }),
   tab: desktop() ? "ai" : "org",
   dockOpen: !desktop() && (typeof window === "undefined" || window.innerWidth > 900),
   toggleDock: () => set((s) => ({ dockOpen: !s.dockOpen })),

@@ -95,7 +95,7 @@ export const decidePermission = (requestId: string, mode: PermissionMode): Promi
 export const decideAction = (id: string, approve: boolean): Promise<unknown> =>
   call(`/api/actions/${enc(id)}/decide`, { method: "POST", ...json({ approve }) });
 
-export const decideTask = (taskId: string, action: "approve" | "reject"): Promise<unknown> =>
+export const decideTask = (taskId: string, action: "approve" | "reject" | "cancel"): Promise<unknown> =>
   call(`/api/tasks/${enc(taskId)}/${action}`, { method: "POST" });
 
 export const setAutomationLevel = (automationLevel: string): Promise<unknown> =>
@@ -116,8 +116,16 @@ export interface AssignResult {
 }
 
 /** Giao việc theo tầng: Giám đốc → Trưởng phòng → Nhân viên (hoặc giao thẳng cho một người). Kèm ngôn ngữ để kết quả/lỗi đúng tiếng. */
+export function teamTitle(request: string) {
+  const title = request.split("\n\n<document>")[0].replace(/\s+/g, " ").trim();
+  if (title.length <= 70) return title;
+  const prefix = title.slice(0, 69).replace(/[\uD800-\uDBFF]$/, "");
+  const boundary = prefix.lastIndexOf(" ");
+  return (boundary > 40 ? prefix.slice(0, boundary) : prefix) + "…";
+}
+
 export const assignWork = (prompt: string, toAgentId: string, team?: "code" | "office"): Promise<AssignResult> =>
-  call<AssignResult>("/api/org/assign", { method: "POST", ...json({ prompt, toAgentId, team, title: team ? prompt.split("\n\n<document>")[0].slice(0, 70) : undefined, lang: lang() }) });
+  call<AssignResult>("/api/org/assign", { method: "POST", ...json({ prompt, toAgentId, team, title: team ? teamTitle(prompt) : undefined, lang: lang() }) });
 
 export const getConfig = (): Promise<{ cursorQuotaEnabled?: boolean; automationLevel?: string }> => call("/api/config");
 
@@ -197,7 +205,14 @@ export interface Health {
   pendingActions: number;
 }
 
-export const getHealth = (): Promise<Health> => call("/api/health");
+export async function getHealth(): Promise<Health> {
+  const data = await call<Health>("/api/health");
+  // A reload can interrupt an otherwise successful response before its body arrives.
+  if (typeof data?.db?.ok !== "boolean" || typeof data.ai?.ready !== "boolean" || !Array.isArray(data.ai.providers)) {
+    throw new ApiError(0, "network", undefined, "Incomplete health response");
+  }
+  return data;
+}
 
 // ---------------------------------------------------------------- việc lặp lại
 

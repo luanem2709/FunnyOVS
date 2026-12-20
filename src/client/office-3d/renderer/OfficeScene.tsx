@@ -621,7 +621,7 @@ function CameraRig() {
     const applyPreset = (mode: keyof typeof cameraPresets) => {
       const preset = cameraPresets[mode];
       if (!preset) return;
-      useUi.getState().setCity(mode === "city");
+      useUi.getState().setCameraView(mode);
       s.yaw = preset.yaw;
       s.pitch = preset.pitch;
       s.dist = preset.dist;
@@ -629,7 +629,7 @@ function CameraRig() {
     };
     const changeView = (e: Event) => applyPreset((e as CustomEvent).detail);
     if (document.querySelector(".shell.native")) {
-      applyPreset(useUi.getState().city ? "city" : "campus");
+      applyPreset(useUi.getState().cameraView);
       s.target.copy(s.goal);
     }
     window.addEventListener("office-camera", changeView);
@@ -665,7 +665,7 @@ function CameraRig() {
       const r = el.getBoundingClientRect();
       ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ptr, camera);
-      const targets = useUi.getState().city
+      const targets = useUi.getState().cameraView === "city"
         ? scene.getObjectByName("city")?.children.filter(o => o.visible && o.userData.roomId) ?? []
         : scene.children.filter(o => o.visible);
       for (const hit of ray.intersectObjects(targets, true)) {
@@ -688,7 +688,7 @@ function CameraRig() {
     };
     const wheel = (e: WheelEvent): void => {
       e.preventDefault();
-      s.dist = Math.max(8, Math.min(useUi.getState().city ? 78 : 48, s.dist + e.deltaY * 0.03));
+      s.dist = Math.max(8, Math.min(useUi.getState().cameraView === "city" ? 78 : 48, s.dist + e.deltaY * 0.03));
     };
     el.addEventListener("pointerdown", down);
     el.addEventListener("pointermove", move);
@@ -697,12 +697,12 @@ function CameraRig() {
 
     const unsub = useOfficeStore.subscribe((state, prev) => {
       if (state.focus && state.focus !== prev.focus) {
-        if (useUi.getState().city) applyPreset("studio");
+        if (useUi.getState().cameraView === "city") applyPreset("studio");
         s.goal.set(state.focus.x, 1, state.focus.z);
         s.dist = 14;
       }
       if (state.selectedId && state.selectedId !== prev.selectedId) {
-        if (useUi.getState().city) applyPreset("studio");
+        if (useUi.getState().cameraView === "city") applyPreset("studio");
         const e = state.entities[state.selectedId];
         if (e?.position) {
           s.goal.set(e.position.x, 1, e.position.z);
@@ -724,7 +724,7 @@ function CameraRig() {
     const s = st.current;
     s.target.lerp(s.goal, reducedMotion.current ? 1 : Math.min(1, dt * 4)); // giảm chuyển động: nhảy thẳng tới đích, không lượn
     const aspect = gl.domElement.clientWidth / Math.max(1, gl.domElement.clientHeight);
-    const dist = useUi.getState().city ? s.dist * THREE.MathUtils.clamp(1.65 / aspect, 1, 1.45) : s.dist;
+    const dist = useUi.getState().cameraView === "city" ? s.dist * THREE.MathUtils.clamp(1.65 / aspect, 1, 1.45) : s.dist;
     camera.position.set(
       s.target.x + Math.sin(s.yaw) * Math.cos(s.pitch) * dist,
       Math.sin(s.pitch) * dist,
@@ -871,7 +871,7 @@ function FramePacer() {
 }
 
 function Content() {
-  const city = useUi((s) => s.city);
+  const city = useUi((s) => s.cameraView === "city");
   const autoQuality = useSettings((s) => s.quality) === "auto";
   const downgraded = usePerf((p) => p.downgraded);
   const reduced = useReducedMotion();

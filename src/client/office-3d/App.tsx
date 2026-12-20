@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useEffect, useMemo, type KeyboardEvent, type ReactNode } from "react";
+import { Activity, Component, lazy, Suspense, useEffect, useMemo, type KeyboardEvent, type ReactNode } from "react";
 import { desktop } from "./lib/desktop.js";
 import { OfficeFallback } from "./fallback/OfficeFallback.js";
 import { useT } from "./i18n/index.js";
@@ -15,6 +15,7 @@ import { Onboarding, SettingsDialog } from "./ui/Modals.js";
 import { AiPanel } from "./ui/AiPanel.js";
 import { ErrorBoundary } from "./ui/ErrorBoundary.js";
 import { CrmPanel } from "./ui/CrmPanel.js";
+import { WorkspaceIcon } from "./ui/WorkspaceIcon.js";
 import { OrgPanel } from "./ui/OrgPanel.js";
 import { ApprovalDock, ConnectionBanner, EntityPanel, FlowAnnouncer, LogViewer, OverviewTab, RoomNav } from "./ui/panels.js";
 
@@ -40,7 +41,7 @@ export function App() {
   const offline = useOfficeStore((s) => s.connection !== "open");
   const onboarded = useSettings((s) => s.onboarded);
   const native = !!desktop();
-  const city = useUi(u => u.city);
+  const cameraView = useUi(u => u.cameraView);
   const forced = useMemo(() => forceFallback(), []);
   const webgl = useMemo(() => !forced && isWebGLAvailable(), [forced]);
   const tab = useUi((u) => u.tab);
@@ -105,16 +106,8 @@ export function App() {
       </main>
 
       {native && !dockOpen && <nav className="city-rail" aria-label={t("app.title")}>
-        {TABS.map((id, index) => <button key={id} onClick={() => setTab(id)}>
-          <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" stroke="currentColor" fill="none" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
-            <path d={[
-              "M3 20v-2a5 5 0 0110 0v2M12 7a4 4 0 11-8 0 4 4 0 018 0M16 4a3 3 0 010 6M17 14a5 5 0 014 5",
-              "M10 3Q10 12 2 13Q10 14 10 22Q11 14 19 13Q11 12 10 3ZM19 2v6M16 5h6",
-              "M4 5h16v14H4zM4 10h16M9 10v9",
-              "M4 7a9 9 0 11-1 8M4 3v5h5M12 7v6l4 2",
-              "M3 3h7v10H3zM14 3h7v6h-7zM3 17h7v4H3zM14 13h7v8h-7z",
-            ][index]} />
-          </svg>
+        {TABS.map((id) => <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>
+          <WorkspaceIcon name={id} size={21} />
           {t("tab." + id)}
         </button>)}
       </nav>}
@@ -136,13 +129,17 @@ export function App() {
                   className={tab === id ? "on" : ""}
                   onClick={() => setTab(id)}
                 >
+                  {native && <WorkspaceIcon name={id} size={17} />}
                   {t(`tab.${id}`)}
                 </button>
               ))}
             </div>
             <div className="tabbody" role="tabpanel" id="tabpanel" aria-labelledby={`tab-${tab}`}>
               <ErrorBoundary inline resetKey={tab}>
-                {tab === "org" ? <OrgPanel /> : tab === "ai" ? <AiPanel /> : tab === "crm" ? <CrmPanel /> : tab === "log" ? <LogViewer /> : <OverviewTab />}
+                {native ? (
+                  <Activity mode={tab === "org" ? "visible" : "hidden"}><OrgPanel /></Activity>
+                ) : tab === "org" && <OrgPanel />}
+                {tab === "ai" ? <AiPanel /> : tab === "crm" ? <CrmPanel /> : tab === "log" ? <LogViewer /> : tab === "overview" && <OverviewTab />}
               </ErrorBoundary>
             </div>
           </div>
@@ -154,11 +151,11 @@ export function App() {
       </div>
 
       <RoomNav />
-      {native && city && !fallbackReason && <div className="city-guide">{t("camera.guide")}</div>}
+      {native && cameraView === "city" && !fallbackReason && <div className="city-guide">{t("camera.guide")}</div>}
       <div className="hint">{t("scene.hint")}</div>
       {native ? !fallbackReason && <div className="camera-tools">
         {(["city", "campus", "studio", "top"] as const).map(mode =>
-          <button key={mode} className={mode === "city" && city ? "active" : ""} onClick={() => {
+          <button key={mode} className={mode === cameraView ? "active" : ""} aria-pressed={mode === cameraView} onClick={() => {
             useOfficeStore.getState().select(null);
             window.dispatchEvent(new CustomEvent("office-camera", { detail: mode }));
           }}>{t("camera." + mode)}</button>)}

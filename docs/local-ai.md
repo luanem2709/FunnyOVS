@@ -28,7 +28,9 @@ Mỗi lần chạy dùng thư mục tạm riêng, tắt công cụ, cập nhật
 
 ## Giao việc cho nhóm AI
 
-Trong ứng dụng Windows mở **Tổ chức** và chọn **Văn phòng** hoặc **Lập trình**. Nhập mục tiêu và đính kèm một tệp văn bản UTF-8 nếu cần. Tệp tối đa 3800 ký tự, toàn bộ yêu cầu tối đa 4000 ký tự kể cả phần đánh dấu tệp. Bấm **Giao việc và lưu kết quả**. Có thể đóng bảng trong khi chờ. Để ứng dụng chạy tới khi hoàn tất.
+Trong ứng dụng Windows mở **Tổ chức** và chọn **Văn phòng** hoặc **Lập trình**. Nhập mục tiêu hoặc chọn **Mẫu** để thêm gợi ý vào cuối nội dung đang soạn. Bấm **Đính kèm** hoặc thả một tệp văn bản UTF-8 vào ô soạn. Tệp tối đa 3800 ký tự, toàn bộ yêu cầu tối đa 4000 ký tự kể cả phần đánh dấu tệp. Bấm **Giao cho nhóm** hoặc nhấn **Ctrl + Enter**. Bạn có thể chuyển tab hoặc thu gọn bảng trong khi chờ. Yêu cầu chưa gửi được giữ trong phiên hiện tại.
+
+Trong **Luồng việc**, việc đang chạy được ghim lên đầu. Chọn **Hủy việc** và xác nhận nếu muốn dừng riêng việc đó. Chọn **Xem kết quả** để đọc bản nháp, xem nhận xét, sao chép từng khối mã hoặc tải báo cáo.
 
 | Bước | Văn phòng | Lập trình |
 | --- | --- | --- |
@@ -36,7 +38,7 @@ Trong ứng dụng Windows mở **Tổ chức** và chọn **Văn phòng** hoặ
 | Thực hiện | Hà soạn báo cáo, bảng hoặc tài liệu bằng Qwen | Đức dùng JCode với Qwen để viết mã và ví dụ kiểm thử |
 | Rà soát | Khoa đối chiếu bản nháp với yêu cầu | Khoa rà soát mã và đề xuất kiểm thử |
 
-Ba vai trò dùng chung một mô hình theo lượt. Bấm từng bước để đọc kết quả. **Thư mục làm việc** mở nơi lưu tệp Markdown mới chứa bản nháp và ý kiến rà soát. Các khối JavaScript dạng script có nhãn js hoặc javascript được kiểm tra cú pháp bằng Node.js. Nhóm không chạy mã hay kiểm thử, ghi đè tệp gốc, gửi thư hoặc tự gọi công cụ ngoài. Kết quả AI có thể sai. Nội dung được lưu cục bộ trong lịch sử công việc và tệp kết quả, tránh đưa bí mật vào yêu cầu.
+Ba vai trò dùng chung một mô hình theo lượt. Bấm từng bước để đọc kết quả. **Thư mục** mở nơi lưu tệp Markdown mới chứa bản nháp và ý kiến rà soát. Các khối JavaScript dạng script có nhãn js hoặc javascript được kiểm tra cú pháp bằng Node.js. Nhóm không chạy mã hay kiểm thử, ghi đè tệp gốc, gửi thư hoặc tự gọi công cụ ngoài. Kết quả AI có thể sai. Nội dung được lưu cục bộ trong lịch sử công việc và tệp kết quả, tránh đưa bí mật vào yêu cầu.
 
 Nhóm xử lý một yêu cầu tại một thời điểm. Bước thất bại sẽ chặn các bước sau. **Dừng khẩn cấp** dừng các công việc của toàn ứng dụng. **Tùy chọn** mở cơ chế giao việc thông thường và lịch tự động, có phạm vi công cụ riêng.
 

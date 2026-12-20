@@ -1,5 +1,5 @@
 @media (min-width: 1000px) {
-  .dock.left:not(.closed):has(.local-chat) { width: clamp(350px, 30vw, 420px); }
+  .shell:not(.native) .dock.left:not(.closed):has(.local-chat) { width: clamp(350px, 30vw, 420px); }
 }
 .lc-modes { height: 100%; min-height: 386px; display: flex; flex-direction: column; gap: 10px; }
 .lc-modes > .segmented { flex: none; }

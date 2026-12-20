@@ -53,10 +53,9 @@ h3 { margin: 14px 0 6px; font-size: 11px; color: var(--muted); text-transform: u
 }
 .native .topbar { background: linear-gradient(105deg,#18253e,#101828 65%); gap: 12px; }
 .native .stage { inset: calc(var(--header-h) + 10px) 10px 60px; border-radius: 18px; overflow: hidden; }
-.native:has(.dock.left:not(.closed)) .stage { left: 358px; }
-@media (min-width: 1000px) {
-  .native:has(.dock.left:not(.closed) .local-chat) .stage { left: calc(clamp(350px, 30vw, 420px) + 28px); }
-}
+.native { --dock-width: clamp(330px, 29vw, 410px); }
+.native .dock.left:not(.closed) { width: var(--dock-width); }
+.native:has(.dock.left:not(.closed)) .stage { left: calc(var(--dock-width) + 28px); }
 .native .dock.left { bottom: 60px; top: calc(var(--header-h) + var(--top-extra, 0px) + 10px); }
 .native .dockcard { border-radius: 18px; box-shadow: none; }
 .native .tabs button.on { background: linear-gradient(transparent,#173740); color: #8af3dc; border-bottom-color: #68dac7; }
@@ -69,13 +68,16 @@ h3 { margin: 14px 0 6px; font-size: 11px; color: var(--muted); text-transform: u
 .native .topbar .danger:not(.armed) { background: #34212c; border-color: #633445; color: #ffb9b1; font-size: 12px; }
 .native .topbar .pill { padding: 5px 10px; background: #0a1322; }
 .native .topbar .chip { border: none; }
+.native .topbar .icon { display: inline-grid; place-items: center; height: 32px; background: #172337; color: #c4d6ed; }
+.native .stats .st-working { color: #7edcca; }
+.native .stats .st-idle { color: #bccde4; }
 .native .camera-tools button.active { background: #a1efda; color: #103435; font-weight: 650; }
 .native .roomnav button { padding-inline: 14px; color: #c3d3e8; }
 .native .roomnav button:hover { color: #9ef7da; }
 .city-rail, .city-guide { position: absolute; z-index: 4; background: #0e1a2cef; box-shadow: 0 6px 22px #07132638; border: 1px solid #ffffff1a; }
 .city-rail { top: 50%; transform: translateY(-50%); left: 24px; border-radius: 18px; display: grid; gap: 4px; padding: 6px; }
 .city-rail button { display: grid; justify-items: center; gap: 5px; width: 70px; font-weight: 500; font-size: 11px; padding: 11px 0; background: transparent; color: #dce9fa; border: 0; border-radius: 12px; }
-.city-rail button:nth-child(2) { background: #183f43; color: #95f7db; }
+.city-rail button[aria-pressed=true] { background: #183f43; color: #95f7db; }
 .city-rail button:hover { background: #295669; color: white; }
 .city-guide { top: calc(var(--header-h) + 24px); right: 24px; border-radius: 20px; padding: 7px 14px; font-size: 12px; pointer-events: none; }
 .native .camera-tools { z-index: 3; }
@@ -130,21 +132,6 @@ button.danger.armed { background: #a11; animation: pulse 1.2s infinite; }
 .tabs button.on { color: #fff; border-bottom-color: #91adff; background: #1b2a49; font-weight: 600; }
 .tabbody { scrollbar-width: thin; scrollbar-color: #465674 transparent; }
 .orgpanel > button.primary { width: 100%; margin: 0 0 12px; }
-.team-modes.segmented { display: flex; margin-bottom: 10px; }
-.team-modes.segmented button { flex: 1; padding: 7px 3px; }
-.team-info { background: #152c37; border: 1px solid #28505b; border-radius: 12px; margin: 8px 0; padding: 12px; color: #c3d9ea; font-size: 12px; }
-.team-info strong { color: #9ef0d8; }
-.team-info label { display: block; margin: 8px 0 2px; }
-.team-info input { width: 100%; display: block; padding: 5px 0; font-size: 12px; color: transparent; }
-.team-info input::file-selector-button { border-radius: 7px; padding: 6px 12px; border: 1px solid #527283; background: #1a3746; color: white; cursor: pointer; }
-.team-info button { max-width: 100%; overflow-wrap: anywhere; }
-.team-stage { font-size: 12px; padding: 9px 2px; border-bottom: 1px solid var(--line); }
-.team-stage summary { cursor: pointer; }
-.team-stage summary small { display: block; margin: 4px 0 0 15px; color: var(--muted); }
-.team-stage.running { color: #90e2d3; }
-.team-stage pre { max-height: 310px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-.team-file { font-size: 12px; color: #8cf1d2; margin-top: 10px; overflow-wrap: anywhere; }
-.team-file button { display: block; margin-top: 6px; }
 .orgpanel > h3 { color: #b1c8ff; }
 .brand > div { min-width: 0; }
 .brand svg, .controls, .pill { flex-shrink: 0; }
