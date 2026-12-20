@@ -39,6 +39,7 @@ export interface DispatcherDeps {
   emit(node: OrgNode): void;
   now?: () => Date;
   planner?: Planner;
+  emergencySignal?: () => AbortSignal;
   summarizer?: Summarizer;
   /** Số lần thử lại tối đa cho mỗi việc (mặc định 1). */
   maxRetries?: number;
@@ -149,6 +150,8 @@ export class OrgDispatcher {
    * Trả về nút gốc sau khi kế hoạch đã được dựng; các việc thật chạy ngầm (không chờ xong).
    */
   async assign(input: { team?: TeamKind; title?: string; prompt: string; toAgentId: string; lang?: string }): Promise<OrgNode> {
+    const stop = this.deps.emergencySignal?.();
+    stop?.throwIfAborted();
     const agent = this.deps.registry.get(input.toAgentId);
     if (!agent) throw new Error(`Không có nhân viên "${input.toAgentId}".`);
     const lang = normalizeLang(input.lang);
@@ -180,6 +183,11 @@ export class OrgDispatcher {
       } catch {
         plan = keywordPlan(input.prompt);
       }
+    }
+    // Lập kế hoạch có thể trả về phương án dự phòng sau khi dừng và mở lại.
+    if (stop?.aborted) {
+      this.update(root, { status: "rejected", error: { key: "err.task.cancelled", text: msg(lang, "err.task.cancelled") } });
+      return root;
     }
     plan.steps = plan.steps.filter((s) => headOf(agents, s.department));
     this.update(root, { planSource: plan.source });
@@ -242,7 +250,8 @@ export class OrgDispatcher {
       if (!deps.every((d) => TERMINAL.has(d.status))) continue;
       this.waiting.delete(id);
       if (deps.some((d) => d.status !== "done")) {
-        this.update(w.headNode, { status: "failed", waitingFor: undefined, error: { key: "err.dep.failed", text: msg("vi", "err.dep.failed") } });
+        const status = w.team && deps.some(d => d.status === "rejected") ? "rejected" : "failed";
+        this.update(w.headNode, { status, waitingFor: undefined, error: { key: "err.dep.failed", text: msg("vi", "err.dep.failed") } });
         this.rollup(w.headNode.parentId!);
         continue;
       }
@@ -337,7 +346,7 @@ export class OrgDispatcher {
           error: k.error,
         })),
       };
-      const status: OrgStatus = failed > 0 ? "failed" : done === 0 && rejected > 0 ? "rejected" : "done";
+      const status: OrgStatus = failed > 0 ? "failed" : rejected > 0 && (done === 0 || node.planSource === "team") ? "rejected" : "done";
       const result = kids
         .filter((k) => k.status === "done" && k.result)
         .map((k) => k.result as string)
@@ -358,13 +367,14 @@ export class OrgDispatcher {
   }
 
   private maybeSummarize(root: OrgNode, review: OrgReview): void {
-    if (!this.deps.summarizer || this.summarized.has(root.id)) return;
+    const stop = this.deps.emergencySignal?.();
+    if (stop?.aborted || root.status === "rejected" || !this.deps.summarizer || this.summarized.has(root.id)) return;
     this.summarized.add(root.id);
     const meta = this.meta.get(root.id);
     void this.deps
       .summarizer({ prompt: meta?.original ?? root.title, lang: meta?.lang ?? "vi", review })
       .then((s) => {
-        if (s) this.update(root, { summary: s });
+        if (s && !stop?.aborted) this.update(root, { summary: s });
       })
       .catch(() => undefined);
   }

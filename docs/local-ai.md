@@ -2,10 +2,16 @@
 
 Chế độ này dùng mô hình đã huấn luyện sẵn. Máy chủ FunnyOVS chỉ nhận kết nối tại 127.0.0.1:8788 và gửi yêu cầu AI đến llama.cpp tại 127.0.0.1:8174. Nếu thiếu Qwen, yêu cầu AI sẽ thất bại. Không cần tài khoản hoặc API key đám mây.
 
+## Tài nguyên và dừng tác vụ
+
+Ứng dụng chỉ dựng cảnh đang xem. Khi mở thành phố, mô hình nhân viên và nội thất chỉ được nạp lúc vào văn phòng. Lần chuyển cảnh có thể mất một lúc. Khi bạn ngừng điều khiển camera, cảnh 3D nhắm tới 30 khung hình/giây, hoặc 10 nếu bật giảm chuyển động. Vòng lặp vẽ tạm dừng khi cửa sổ bị ẩn. Các tác vụ AI vẫn tiếp tục chạy khi thu ứng dụng xuống khay.
+
+**Dừng khẩn cấp** gửi tín hiệu hủy đến Qwen, JCode và các tác vụ đang chạy. Các bước tiếp theo trong nhóm bị hủy và câu trả lời muộn bị bỏ qua. Tệp đã lưu trước khi hủy vẫn được giữ lại. Sau khi tiếp tục hoạt động, hãy giao lại việc nếu muốn chạy lại.
+
 ## Cài đặt
 
 1. Cài Node.js 24, chạy `npm ci` và `npm run build` trong kho FunnyOVS.
-2. Tạo thư mục `FunnyOVS-Local` cùng cấp với thư mục kho.
+2. Tạo thư mục `FunnyOVS-Local` cùng cấp với thư mục kho. Khi khởi động, ứng dụng tìm Node 24 trong PATH, đường dẫn cài đặt đã lưu và cuối cùng là gói Codex đang cài trên Windows nếu có. Nếu không tìm thấy, hãy cài Node 24 và chạy lại trình cài đặt bên dưới.
 3. Lưu [Qwen3-4B-Q4_K_M.gguf](https://huggingface.co/Qwen/Qwen3-4B-GGUF) trực tiếp trong FunnyOVS-Local. SHA-256 của bản đã thử là `7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5`.
 4. Giải nén [llama.cpp bản Windows Vulkan b13358](https://github.com/ggml-org/llama.cpp/releases/tag/b13358) sao cho có `FunnyOVS-Local/runtime/llama-server.exe` và các DLL đi kèm.
 5. Đặt tên thư mục kho là `FunnyOVS`. Chạy `.\scripts\install-local-desktop.ps1` bằng PowerShell sau khi dựng giao diện. Giữ nguyên cả hai thư mục cạnh nhau. Bản cài này dùng Node.js, mã nguồn và thư viện trong kho.

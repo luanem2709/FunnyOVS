@@ -88,6 +88,7 @@ const registry = new AgentRegistry();
 const activity = new ActivityLog();
 
 let emergencyStop = false;
+let emergencyController = new AbortController();
 
 const app = express();
 app.disable("x-powered-by");
@@ -175,7 +176,11 @@ const runLlm = createRunLlm({
 /** Gọi AI cho việc điều phối (lập kế hoạch/báo cáo) và ghi sổ cái + trừ ngân sách như mọi lần gọi khác. */
 function chatWithLedger(label: "plan" | "summary"): ChatFn {
   return async (messages, opts) => {
-    const r = await hub.chat(messages, opts);
+    const stop = emergencyController.signal;
+    stop.throwIfAborted();
+    const signal = opts?.signal ? AbortSignal.any([opts.signal, stop]) : stop;
+    const r = await hub.chat(messages, { ...opts, signal });
+    signal.throwIfAborted();
     try {
       ledger.add({
         taskId: `${label}_${Date.now().toString(36)}`,
@@ -237,7 +242,10 @@ const tasks = new TaskRunner({
     if (agent) {
       if (t.status === "running") registry.setStatus(t.agentId, "working", t.title);
       else if (t.status === "awaiting-approval") registry.setStatus(t.agentId, "waiting", t.title);
-      else if (t.status === "done" || t.status === "failed") {
+      else if (t.status === "rejected" && !emergencyStop && agent.task === t.title) {
+        registry.setStatus(t.agentId, "idle");
+        broadcast("agent:update", registry.get(t.agentId));
+      } else if (t.status === "done" || t.status === "failed") {
         registry.setStatus(t.agentId, "idle");
         registry.recordUsage(t.agentId, t.tokens ?? 0);
         broadcast("agent:update", registry.get(t.agentId));
@@ -664,6 +672,8 @@ app.post("/api/automation-level", (req, res) => {
 // --- Dừng khẩn cấp ---
 app.post("/api/emergency-stop", (_req, res) => {
   emergencyStop = !emergencyStop;
+  if (emergencyStop) emergencyController.abort();
+  else emergencyController = new AbortController();
   audit.append(emergencyStop ? "emergency.on" : "emergency.off", "user", {});
   if (emergencyStop) {
     // Dừng mọi agent: về trạng thái stopped và huỷ tác vụ đang chờ duyệt.
@@ -752,6 +762,7 @@ startLearningLoop();
 // --- Phân tầng: Giám đốc → Trưởng phòng → Nhân viên ---
 orgDispatcher = new OrgDispatcher({
   registry,
+  emergencySignal: () => emergencyController.signal,
   planner: makePlanner({
     chat: chatWithLedger("plan"),
     hasProvider: () => hub.hasProvider(),
@@ -773,7 +784,7 @@ orgDispatcher = new OrgDispatcher({
     tasks.list().filter((t) => t.agentId === agentId && (t.status === "pending" || t.status === "running" || t.status === "awaiting-approval")).length,
   emit: (node) => {
     // Người phân việc hiện "đang làm" trong lúc cấp dưới chạy; xong thì về rảnh (nếu không còn việc khác).
-    if (node.kind === "delegation") {
+    if (node.kind === "delegation" && !emergencyStop) {
       const busy = node.status === "running" || node.status === "awaiting-approval";
       const a = registry.get(node.assigneeId);
       const planning = node.level === 1 && node.childIds.length === 0;
@@ -930,6 +941,7 @@ registerBusinessRoutes(app, {
   isLoopback: (req) => auth.isLoopback(req),
   version: pkg.version,
   emergency: () => emergencyStop,
+  emergencySignal: () => emergencyController.signal,
   lan: NETWORK.lan,
   startedAt: STARTED_AT,
 });

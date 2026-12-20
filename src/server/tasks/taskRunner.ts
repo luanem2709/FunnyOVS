@@ -92,7 +92,11 @@ export class TaskRunner {
   private tasks = new Map<string, TaskRecord>();
   private approvals = new Map<string, ApprovalRequest>();
   private seq = 0;
-  private teamRuns = new Map<string, { run: RunLlm; abort: AbortController }>();
+  private executions = new Map<string, {
+    mode?: CursorAgentMode;
+    teamRun?: (signal: AbortSignal) => ReturnType<RunLlm>;
+    abort: AbortController;
+  }>();
 
   constructor(private readonly deps: TaskRunnerDeps) {}
 
@@ -149,11 +153,7 @@ export class TaskRunner {
       lang: input.lang,
     };
     this.tasks.set(id, task);
-    const teamRun = input.teamRun;
-    if (teamRun) {
-      const abort = new AbortController();
-      this.teamRuns.set(id, { run: () => teamRun(abort.signal), abort });
-    }
+    this.executions.set(id, { mode: input.mode, teamRun: input.teamRun, abort: new AbortController() });
 
     // Bước 1: cần người dùng duyệt?
     const autonomous = this.deps.isAutonomous?.() ?? this.deps.autonomous ?? false;
@@ -177,7 +177,7 @@ export class TaskRunner {
       return task;
     }
 
-    await this.#run(task, input.mode);
+    await this.#run(task);
     return task;
   }
 
@@ -214,7 +214,7 @@ export class TaskRunner {
     if (!task) return undefined;
     if (task.finishedAt) return task;
     this.approvals.delete("apr_" + taskId);
-    this.teamRuns.get(taskId)?.abort.abort();
+    this.executions.get(taskId)?.abort.abort();
     task.status = "rejected";
     task.error = "Đã hủy.";
     task.errorKey = "err.task.cancelled";
@@ -223,7 +223,7 @@ export class TaskRunner {
     return task;
   }
 
-  async #run(task: TaskRecord, mode?: CursorAgentMode): Promise<void> {
+  async #run(task: TaskRecord): Promise<void> {
     // Bước 2: kiểm tra ngân sách
     const est = task.estimation!;
 
@@ -252,24 +252,37 @@ export class TaskRunner {
     task.status = "running";
     task.startedAt = new Date().toISOString();
     task.model = this.deps.defaultModel ?? est.suggestedModel;
-    const team = this.teamRuns.get(task.id);
+    const { teamRun: team, mode, abort: { signal } } = this.executions.get(task.id)!;
     task.backend = team ? "local-team" : "cursor-agent";
     this.#emit(task);
 
-    const run: RunLlm = team?.run ?? this.deps.runLlm ?? ((o) => runCursorAgent(o));
-    const result = await run({
-      prompt: task.prompt,
-      workspace: this.deps.workspace,
-      model: task.model,
-      mode,
-      timeoutMs: 120_000,
-      agentId: task.agentId,
-      agentName: task.agentName,
-      department: task.department,
-      lang: task.lang,
-      taskId: task.id,
-    });
-    if (team?.abort.signal.aborted) return;
+    if (signal.aborted) return;
+    const run: RunLlm = this.deps.runLlm ?? runCursorAgent;
+    let result: Awaited<ReturnType<RunLlm>>;
+    try {
+      result = team ? await team(signal) : await run({
+        prompt: task.prompt,
+        workspace: this.deps.workspace,
+        model: task.model,
+        mode,
+        timeoutMs: 120_000,
+        agentId: task.agentId,
+        agentName: task.agentName,
+        department: task.department,
+        lang: task.lang,
+        taskId: task.id,
+        signal,
+      });
+    } catch (error) {
+      if (signal.aborted) return;
+      task.status = "failed";
+      task.error = error instanceof Error ? error.message : "Lỗi khi chạy tác vụ.";
+      task.finishedAt = new Date().toISOString();
+      this.#emit(task);
+      return;
+    }
+    // Một số backend vẫn trả kết quả sau khi người dùng đã hủy.
+    if (signal.aborted) return;
     task.outputFile = result.outputFile;
     const backend = result.backend ?? "cursor-agent";
     task.backend = backend;
@@ -336,7 +349,7 @@ export class TaskRunner {
   }
 
   #emit(task: TaskRecord): void {
-    if (task.finishedAt) this.teamRuns.delete(task.id);
+    if (task.finishedAt) this.executions.delete(task.id);
     this.deps.onUpdate?.(task);
   }
 }

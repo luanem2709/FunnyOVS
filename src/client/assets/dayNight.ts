@@ -79,6 +79,7 @@ export function createDayNight(scene: THREE.Scene, lights: LightingSetup): DayNi
     const day = ((hour - 6) / 12) * Math.PI;
     const elev = n > 0.85 ? 0.7 : Math.max(0.25, Math.sin(day));
     lights.sun.position.set(Math.cos(day) * 40, elev * 42, 22);
+    lights.sun.shadow.needsUpdate = true;
 
     setNight(n);
   };
@@ -91,13 +92,15 @@ export function createDayNight(scene: THREE.Scene, lights: LightingSetup): DayNi
       apply(d.getHours() + d.getMinutes() / 60);
     }, 60_000);
   }
-  (window as unknown as { __setHour?: (h: number) => void }).__setHour = apply;
+  const debug = window as unknown as { __setHour?: (h: number) => void };
+  debug.__setHour = apply;
 
   return {
     apply,
     hour: () => current,
     dispose: () => {
       if (timer) clearInterval(timer);
+      if (debug.__setHour === apply) delete debug.__setHour;
     },
   };
 }

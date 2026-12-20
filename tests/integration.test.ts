@@ -179,6 +179,37 @@ describe("TaskRunner + router + công cụ (C9)", () => {
     r.close();
   });
 
+  it("giữ chế độ chỉ đọc sau khi duyệt việc có ước lượng lớn", async () => {
+    const r = rig({ replies: ['{"final":"OK"}'] });
+    try {
+      const task = await r.runner.submit({ title: "Hỏi", prompt: "x ".repeat(260_000), agentId: "ha", agentName: "Hà", department: "marketing", mode: "ask" });
+      expect(task.status).toBe("awaiting-approval");
+      await r.runner.approve(r.runner.listApprovals()[0].id);
+      expect(task.status).toBe("done");
+      expect(r.calls[0][0].content).not.toContain("fs_write");
+    } finally {
+      r.close();
+    }
+  });
+
+  it("hủy khi đang đợi AI không chạy công cụ, ghi sổ hoặc báo hoàn thành muộn", async () => {
+    const r = rig({ setting: "router", replies: ['{"tool":"fs_write","args":{"path":"late.md","content":"late"}}', '{"final":"OK"}'] });
+    try {
+      const running = submit(r);
+      expect(r.calls).toHaveLength(1);
+      const task = r.runner.list()[0];
+      r.runner.cancel(task.id);
+      await running;
+      expect(task.status).toBe("rejected");
+      expect(task.errorKey).toBe("err.task.cancelled");
+      expect(r.calls).toHaveLength(1);
+      expect(fs.existsSync(path.join(workspace, "late.md"))).toBe(false);
+      expect(r.ledger.list()).toHaveLength(0);
+    } finally {
+      r.close();
+    }
+  });
+
   it("lỗi ngân sách mang khoá i18n và biến (E2)", async () => {
     const r = rig({ replies: ['{"final":"x"}'] });
     r.budget.configure({ perTaskLimit: 10 }, r.budget.issueConfigToken());
@@ -324,6 +355,7 @@ describe("REST nghiệp vụ: mã lỗi, che bí mật, sức khoẻ (E4, H7, D4
   let scheduler: Scheduler;
   let clock = new Date(2026, 10, 21, 8, 0, 0); // 21/11/2026 08:00 giờ địa phương
   let emergency = false;
+  let stop = new AbortController();
   const scheduleRuns: string[] = [];
   // Cây giao việc giả cho sao lưu: một danh sách trong bộ nhớ.
   let orgNodes: unknown[] = [];
@@ -331,8 +363,8 @@ describe("REST nghiệp vụ: mã lỗi, che bí mật, sức khoẻ (E4, H7, D4
   let orgReplaced = 0;
   const orgStub = { list: () => orgNodes, replaceAll: (raw: unknown) => ((orgNodes = Array.isArray(raw) ? raw : []), orgNodes.length), busy: () => orgBusy, onReplaced: () => void orgReplaced++ };
 
-  function start(isLoopback: () => boolean): Promise<void> {
-    hub = new AiHub({ dataDir: dir, env: { GROQ_API_KEY: "gsk_abcdefghijklmnop123456" }, fetchImpl: (async () => { throw new TypeError("fetch failed"); }) as typeof fetch });
+  function start(isLoopback: () => boolean, localOnly = false): Promise<void> {
+    hub = new AiHub({ dataDir: dir, env: { OFFICE_LOCAL_ONLY: localOnly ? "1" : "0", GROQ_API_KEY: "gsk_abcdefghijklmnop123456" }, fetchImpl: (async () => { throw new TypeError("fetch failed"); }) as typeof fetch });
     db = new OfficeDb(dir);
     gate = new ActionGate();
     audit = new AuditLog(path.join(dir, "audit.log"), () => hub.secrets.allValues());
@@ -351,7 +383,8 @@ describe("REST nghiệp vụ: mã lỗi, che bí mật, sức khoẻ (E4, H7, D4
     const mail = new MailService(dir, hub.secrets);
     const app = express();
     app.use(express.json());
-    registerBusinessRoutes(app, { audit, scheduler, dataDir: dir, org: orgStub, hub, db, mail, gate, isLoopback, version: "9.9.9", emergency: () => emergency, lan: false, startedAt: Date.now() - 5000 });
+    stop = new AbortController();
+    registerBusinessRoutes(app, { emergencySignal: () => stop.signal, audit, scheduler, dataDir: dir, org: orgStub, hub, db, mail, gate, isLoopback, version: "9.9.9", emergency: () => emergency, lan: false, startedAt: Date.now() - 5000 });
     return new Promise((resolve) => {
       server = app.listen(0, "127.0.0.1", () => {
         base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -362,6 +395,20 @@ describe("REST nghiệp vụ: mã lỗi, che bí mật, sức khoẻ (E4, H7, D4
   afterEach(() => new Promise<void>((r) => (server ? server.close(() => { db?.close(); r(); }) : r())));
 
   const j = (path_: string, init?: RequestInit) => fetch(`${base}${path_}`, { headers: { "content-type": "application/json" }, ...init });
+
+  it("dừng khẩn cấp hủy lượt Qwen kể cả khi nhà cung cấp trả lời muộn", async () => {
+    await start(() => true, true);
+    let cancelled = false;
+    hub.chat = async (_messages, opts) => {
+      stop.abort();
+      cancelled = !!opts?.signal?.aborted;
+      return { text: "late", usage: { inputTokens: 1, outputTokens: 2 }, providerId: "mock", model: "m", latencyMs: 4 };
+    };
+    const res = await j("/api/ai/local-chat", { method: "POST", body: JSON.stringify({ messages: [{ role: "user", content: "Chào" }] }) });
+    expect(cancelled).toBe(true);
+    expect(res.status).toBe(423);
+    expect(await res.json()).toMatchObject({ code: "emergency" });
+  });
 
   it("thao tác nhạy cảm chỉ từ chính máy: từ máy khác → 403 + mã loopbackOnly; từ chính máy → được", async () => {
     await start(() => false);

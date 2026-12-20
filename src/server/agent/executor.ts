@@ -138,11 +138,13 @@ export async function runAgent(input: ExecutorInput): Promise<ExecutorResult> {
 
   type CallOut = { t: "done"; res: ExecutorResult } | { t: "raw"; raw: string } | { t: "obj"; obj: Record<string, unknown> };
   const call = async (): Promise<CallOut> => {
+    if (input.signal?.aborted) return { t: "done", res: failed("err.task.cancelled") };
     const remaining = deadline - now();
     if (remaining <= 1000) return { t: "done", res: failed("err.agent.maxSteps", { n: steps.length }) };
     try {
       last = await input.chat(messages, { json: true, maxTokens: 1500, temperature: 0.2, timeoutMs: Math.min(remaining, 90_000), signal: input.signal });
     } catch (e) {
+      if (input.signal?.aborted) return { t: "done", res: failed("err.task.cancelled") };
       if (e instanceof AiError) {
         if (e.code === "NO_PROVIDER") return { t: "done", res: failed("err.ai.noProvider") };
         // Chi tiết từng nguồn được dịch theo ngôn ngữ của yêu cầu — không lẫn tiếng Việt vào câu tiếng Anh.
@@ -160,6 +162,7 @@ export async function runAgent(input: ExecutorInput): Promise<ExecutorResult> {
 
   for (let step = 0; step < maxSteps; step++) {
     const out = await call();
+    if (input.signal?.aborted) return failed("err.task.cancelled");
     if (out.t === "done") return out.res;
 
     if (out.t === "raw") {
@@ -224,6 +227,7 @@ export async function runAgent(input: ExecutorInput): Promise<ExecutorResult> {
   // Hết bước: xin đáp án cuối cùng một lần.
   messages.push({ role: "user", content: 'You are out of steps. Reply now with {"final": "<best answer from what you have>"}.' });
   const last2 = await call();
+  if (input.signal?.aborted) return failed("err.task.cancelled");
   if (last2.t === "done") return last2.res;
   if (last2.t === "raw") return last2.raw.trim() ? done(last2.raw) : failed("err.agent.maxSteps", { n: maxSteps });
   if (typeof last2.obj.final === "string" && last2.obj.final.trim()) return done(last2.obj.final);

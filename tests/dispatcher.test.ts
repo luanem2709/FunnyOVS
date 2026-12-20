@@ -8,7 +8,7 @@ import { makePlanner, makeSummarizer, sanitizePlan, MAX_PLAN_STEPS, type ChatFn,
 import { isOfficeEvent, type OrgNode } from "../src/shared/officeEntity.js";
 import type { TaskRecord } from "../src/server/tasks/taskRunner.js";
 
-function setup(opts: { planner?: Planner; summarizer?: Summarizer; maxRetries?: number } = {}) {
+function setup(opts: { emergencySignal?: () => AbortSignal; planner?: Planner; summarizer?: Summarizer; maxRetries?: number } = {}) {
   const reg = new AgentRegistry();
   const emitted: OrgNode[] = [];
   const submitted: Array<{ agentId: string; ref: string; title: string; prompt: string; lang: string }> = [];
@@ -16,6 +16,7 @@ function setup(opts: { planner?: Planner; summarizer?: Summarizer; maxRetries?: 
   let failSubmit = false;
   const d = new OrgDispatcher({
     registry: reg,
+    emergencySignal: opts.emergencySignal,
     planner: opts.planner,
     summarizer: opts.summarizer,
     maxRetries: opts.maxRetries,
@@ -64,6 +65,33 @@ describe("OrgDispatcher", () => {
     expect(submitted[2].prompt).toContain(draft);
     finish(submitted[2].ref, { status: "done", result: "review", outputFile: "result.md" });
     expect(root).toMatchObject({ status: "done", outputFile: "result.md", summary: "review" });
+  });
+
+  it("dừng rồi tiếp tục khi đang lập kế hoạch không kích hoạt việc cũ", async () => {
+    let stop = new AbortController();
+    const { d, submitted } = setup({
+      emergencySignal: () => stop.signal,
+      planner: async () => { throw new Error("interrupted"); },
+    });
+    const input = { prompt: "Soạn báo cáo", toAgentId: "giamdoc" };
+    const pending = d.assign(input);
+    stop.abort();
+    stop = new AbortController();
+    const root = await pending;
+    expect(root.status).toBe("rejected");
+    expect(submitted).toHaveLength(0);
+    await d.assign(input);
+    expect(submitted.length).toBeGreaterThan(0);
+  });
+
+  it.each([0, 1, 2])("keeps the team cancelled at stage %i without launching later steps", async index => {
+    const { d, submitted, finish } = setup();
+    const root = await d.assign({ prompt: "draft", team: "office", toAgentId: "giamdoc" });
+    for (let i = 0; i < index; i++) finish(submitted[i].ref, { status: "done", result: "draft" });
+    finish(submitted[index].ref, { status: "rejected", errorKey: "err.task.cancelled" });
+    expect(submitted).toHaveLength(index + 1);
+    expect(root.status).toBe("rejected");
+    expect(root.outputFile).toBeUndefined();
   });
 
   it("stops dependent steps when the local team cannot start", async () => {

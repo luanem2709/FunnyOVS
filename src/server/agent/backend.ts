@@ -61,6 +61,7 @@ export function createRunLlm(deps: BackendDeps): RunLlm {
       useRouter = deps.hub.hasProvider();
       if (!useRouter && !deps.cursorAvailable()) useRouter = true; // để router báo lỗi hướng dẫn kết nối AI
     }
+    if (opts.signal?.aborted) return noBackend(lang, "err.task.cancelled");
     if (!useRouter) return { ...(await deps.cursor(opts)), backend: "cursor-agent" };
 
     const base = deps.registry.get(opts.agentId ?? "");
@@ -80,6 +81,7 @@ export function createRunLlm(deps: BackendDeps): RunLlm {
       agent,
       company: deps.company(),
       prompt: opts.prompt,
+      signal: opts.signal,
       lang,
       chat: (m, o) => deps.hub.chat(m, o),
       tools,

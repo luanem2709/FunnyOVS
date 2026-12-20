@@ -11,7 +11,6 @@ import * as THREE from "three";
 import { findCharacter, loadManifest, type Manifest, type ManifestAsset } from "../../assets/manifest.js";
 import { preloadAssets } from "../../assets/loader.js";
 import { buildCity } from "../../assets/city.js";
-import { desktop } from "../lib/desktop.js";
 import { useUi } from "../store/ui.js";
 import { setupLighting } from "../../assets/lighting.js";
 import { buildEnvironment, resetDecor, setDecorTranslator, tickDecor } from "../../assets/decor.js";
@@ -127,7 +126,6 @@ function useAssets(): Assets | null {
 // ---------------------------------------------------------------------------
 
 interface World {
-  city: ReturnType<typeof buildCity> | null;
   root: THREE.Group;
   effects: Effects;
   rooms: Map<string, RoomDef>;
@@ -199,19 +197,9 @@ function useWorld(assets: Assets | null, departments: DepartmentLite[]): World |
     root.traverse((o) => {
       if (o.userData.roomSign) signs.push(o as THREE.Sprite);
     });
-    const city = desktop() ? buildCity([
-      ...departments.map(d => ({ id: d.id, name: deptName(d.id, true) })),
-      ...FACILITIES.map(f => ({ id: f.id, name: tr(`facility.short.${f.id}`) })),
-    ]) : null;
-    if (city) scene.add(city.root);
-    setWorld({ root, city, effects, rooms, facilities, workBoard, signs });
+    setWorld({ root, effects, rooms, facilities, workBoard, signs });
 
     return () => {
-      if (city) {
-        scene.remove(city.root);
-        city.dispose();
-        releaseWorld(city.root);
-      }
       dayNight.dispose();
       effects.dispose();
       lights.sun.shadow.dispose();
@@ -523,6 +511,7 @@ function EntitiesLayer({ world, assets }: { world: World; assets: Assets }) {
     return () => {
       unsub();
       for (const id of timers) clearTimeout(id);
+      delete (window as unknown as { __officeAgents?: unknown }).__officeAgents;
       delete (window as unknown as { __officeBoard?: unknown }).__officeBoard;
       delete (window as unknown as { __officeMotion?: unknown }).__officeMotion;
       for (const rec of recs.values()) disposeAgent(rec);
@@ -538,20 +527,6 @@ function EntitiesLayer({ world, assets }: { world: World; assets: Assets }) {
 
   useFrame((state, dtRaw) => {
     const dt = Math.min(0.1, dtRaw);
-    if (world.city) {
-      const city = world.city;
-      city.root.visible = useUi.getState().city;
-      world.root.visible = !city.root.visible;
-      if (city.root.visible) {
-        if (!reducedRef.current) city.update(dt);
-        const scale = THREE.MathUtils.clamp(camera.position.length() / 42, 0.8, 1.44);
-        for (const label of city.labels) {
-          label.visible = labelMode !== "off";
-          label.scale.set(7 * scale, 1.75 * scale, 1);
-        }
-        return;
-      }
-    }
     const t = state.clock.elapsedTime;
     const selected = useOfficeStore.getState().selectedId;
     for (const rec of agents.current.values()) {
@@ -568,7 +543,7 @@ function EntitiesLayer({ world, assets }: { world: World; assets: Assets }) {
       rec.visual.tag.scale.set(2.2 * k, 0.69 * k, 1);
       rec.bubble.set(b && (chosen || attention || (labelMode !== "off" && dist < 24)) ? b.text : null, b?.color);
       rec.bubble.update(dt);
-      updateAgentVisual(rec.visual, 1 / 60);
+      updateAgentVisual(rec.visual, dt);
       const mat = rec.visual.ring.material as THREE.MeshBasicMaterial;
       mat.opacity = !reducedRef.current && (rec.entity.status === "pending-approval" || rec.entity.status === "blocked") ? 0.6 + Math.abs(Math.sin(t * 3)) * 0.4 : 0.85;
     }
@@ -792,22 +767,120 @@ function PerfWatch({ auto }: { auto: boolean }) {
 // Gốc
 // ---------------------------------------------------------------------------
 
-function Content() {
+// Chỉ cảnh đang xem giữ mô hình, đăng ký sự kiện và hiệu ứng.
+function CityLayer() {
+  const { scene, camera } = useThree();
+  const departments = useOfficeStore((s) => s.departments);
+  const lang = useSettings((s) => s.lang);
+  const labelMode = useSettings((s) => s.labels);
+  const reduced = useReducedMotion();
+  const ref = useRef<ReturnType<typeof buildCity> | null>(null);
+
+  useEffect(() => {
+    if (!departments.length) return;
+    const lights = setupLighting(scene);
+    // Trong thành phố chỉ các tòa nhà cố định đổ bóng. Hướng nắng đổi theo phút.
+    lights.sun.shadow.autoUpdate = false;
+    const dayNight = createDayNight(scene, lights);
+    const city = buildCity([
+      ...departments.map(d => ({ id: d.id, name: deptName(d.id, true) })),
+      ...FACILITIES.map(f => ({ id: f.id, name: tr(`facility.short.${f.id}`) })),
+    ]);
+    scene.add(city.root);
+    ref.current = city;
+    return () => {
+      ref.current = null;
+      dayNight.dispose();
+      lights.sun.shadow.dispose();
+      scene.remove(city.root, lights.ambient, lights.hemisphere, lights.sun, lights.sun.target, lights.fill);
+      city.dispose();
+      releaseWorld(city.root);
+    };
+  }, [departments, lang, scene]);
+
+  useFrame((_, dt) => {
+    const city = ref.current;
+    if (!city) return;
+    if (!reduced) city.update(Math.min(dt, 0.1));
+    const scale = THREE.MathUtils.clamp(camera.position.length() / 42, 0.8, 1.44);
+    for (const label of city.labels) {
+      label.visible = labelMode !== "off";
+      label.scale.set(7 * scale, 1.75 * scale, 1);
+    }
+  });
+  return null;
+}
+
+function OfficeLayer() {
   const assets = useAssets();
   const departments = useOfficeStore((s) => s.departments);
   const world = useWorld(assets, departments);
   const company = useSettings((s) => s.companyName);
-  const autoQuality = useSettings((s) => s.quality) === "auto";
-  const downgraded = usePerf((p) => p.downgraded);
   useEffect(() => {
     const logo = world?.facilities.get("lobby")?.logo;
     if (logo) repaintLogo(logo, company);
   }, [world, company]);
+  return world && assets ? <EntitiesLayer world={world} assets={assets} /> : null;
+}
+
+// Chạy theo nhịp màn hình lúc điều khiển, tiết kiệm GPU khi đang đọc hoặc soạn việc.
+function FramePacer() {
+  const { invalidate, gl } = useThree();
+  const reduced = useReducedMotion();
+  useEffect(() => {
+    const canvas = gl.domElement;
+    let raf = 0;
+    let next = 0;
+    let activeUntil = 0;
+    const interact = () => {
+      activeUntil = performance.now() + 1200;
+      invalidate();
+    };
+    const drag = (e: PointerEvent) => { if (e.buttons) interact(); };
+    const tick = (now: number) => {
+      if (now < activeUntil || now + 1 >= next) {
+        invalidate();
+        const period = 1000 / (reduced ? 10 : 30);
+        next = now < activeUntil || now - next >= period ? now + period : next + period;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    const visibility = () => {
+      cancelAnimationFrame(raf);
+      if (!document.hidden) {
+        next = 0;
+        raf = requestAnimationFrame(tick);
+      }
+    };
+    visibility();
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("office-camera", interact);
+    canvas.addEventListener("pointerdown", interact);
+    canvas.addEventListener("pointermove", drag);
+    canvas.addEventListener("wheel", interact, { passive: true });
+    return () => {
+      cancelAnimationFrame(raf);
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("office-camera", interact);
+      canvas.removeEventListener("pointerdown", interact);
+      canvas.removeEventListener("pointermove", drag);
+      canvas.removeEventListener("wheel", interact);
+    };
+  }, [invalidate, gl, reduced]);
+  return null;
+}
+
+function Content() {
+  const city = useUi((s) => s.city);
+  const autoQuality = useSettings((s) => s.quality) === "auto";
+  const downgraded = usePerf((p) => p.downgraded);
+  const reduced = useReducedMotion();
   return (
     <>
+      <FramePacer />
       <CameraRig />
-      <PerfWatch auto={autoQuality && !downgraded} />
-      {world && assets && <EntitiesLayer world={world} assets={assets} />}
+      <PerfWatch auto={autoQuality && !downgraded && !reduced} />
+      {city ? <CityLayer /> : <OfficeLayer />}
     </>
   );
 }
@@ -824,6 +897,7 @@ export default function OfficeScene() {
     <>
       <Canvas
         key={quality}
+        frameloop="demand"
         shadows={quality === "high"}
         dpr={quality === "high" ? [1, 1.75] : [1, 1]}
         camera={{ fov: 52, near: 0.1, far: 220, position: [0, 12, 18] }}

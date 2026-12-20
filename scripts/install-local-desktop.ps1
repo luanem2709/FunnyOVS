@@ -1,4 +1,6 @@
 $ErrorActionPreference = 'Stop'
+$node = (Get-Command node.exe).Source
+if ((Get-Item -LiteralPath $node).VersionInfo.FileMajorPart -ne 24) { throw 'Install Node.js 24 first.' }
 $repo = Split-Path $PSScriptRoot
 if ((Split-Path $repo -Leaf) -ne 'FunnyOVS') { throw 'The repository folder must be named FunnyOVS.' }
 $local = Join-Path (Split-Path $repo) 'FunnyOVS-Local'
@@ -17,7 +19,7 @@ Copy-Item "$repo\electron\main.cjs","$repo\electron\preload.cjs" $bundle -Force
 Copy-Item "$repo\assets\icon.png","$repo\assets\icon.ico" "$bundle\assets" -Force
 $version = (Get-Content "$repo\package.json" -Raw | ConvertFrom-Json).version
 @{ name='funnyovs-local'; productName='FunnyOVS'; main='main.cjs'; version=$version } | ConvertTo-Json | Set-Content "$bundle\package.json" -Encoding Ascii
-(Get-Command node.exe).Source | Set-Content "$local\node-path.txt"
+$node | Set-Content "$local\node-path.txt" -Encoding UTF8
 '@echo off','start "" "%~dp0App\FunnyOVS.exe"' | Set-Content "$local\Start.cmd" -Encoding Ascii
 '@echo off','start "" "%~dp0App\FunnyOVS.exe" --quit' | Set-Content "$local\Stop.cmd" -Encoding Ascii
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'FunnyOVS Local.lnk'))

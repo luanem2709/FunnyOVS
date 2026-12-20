@@ -1,7 +1,33 @@
 import { expect, it, vi } from "vitest";
 import * as THREE from "three";
+import { createDayNight } from "../src/client/assets/dayNight.js";
+import { setupLighting } from "../src/client/assets/lighting.js";
 import { createEffects } from "../src/client/assets/effects.js";
 import { useUi } from "../src/client/office-3d/store/ui.js";
+
+it("refreshes static city shadows on time changes and releases the clock on exit", () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("window", {});
+  vi.stubGlobal("location", { search: "" });
+  try {
+    const scene = new THREE.Scene();
+    const lights = setupLighting(scene);
+    lights.sun.shadow.autoUpdate = false;
+    const cycle = createDayNight(scene, lights);
+    expect(lights.sun.shadow.needsUpdate).toBe(true);
+    lights.sun.shadow.needsUpdate = false;
+    vi.advanceTimersByTime(59_000);
+    expect(lights.sun.shadow.needsUpdate).toBe(false);
+    vi.advanceTimersByTime(1_000);
+    expect(lights.sun.shadow.needsUpdate).toBe(true);
+    cycle.dispose();
+    expect(window).not.toHaveProperty("__setHour");
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
 
 it("drops transient geometry and materials when rebuilding the office", () => {
   const scene = new THREE.Scene();

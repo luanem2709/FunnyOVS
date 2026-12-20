@@ -29,6 +29,7 @@ export interface CursorAgentOptions {
   mode?: CursorAgentMode;
   /** Timeout cứng (ms). */
   timeoutMs?: number;
+  signal?: AbortSignal;
   /** Bổ sung thư mục vào workspace (mặc định KHÔNG dùng). */
   addDirs?: string[];
 }
@@ -164,6 +165,7 @@ export async function runCursorAgent(opts: CursorAgentOptions): Promise<CursorAg
 
     const child = spawn(exe, args, {
       cwd: opts.workspace,
+      signal: opts.signal,
       env: cleanEnv(sandboxHome),
       shell: true,
       windowsHide: true,
